@@ -50,56 +50,18 @@ jobs:
           fi
 
   app:
-    name: App (${{ matrix.name }})
+    name: App
     needs: stage
-    runs-on: ${{ matrix.runner }}
+    # De Xcode die GitHub op macos-latest als standaard aanbiedt. Schuift
+    # vanzelf mee met nieuwe versies, dus geen vaste Xcode die na een tijd van
+    # de runners verdwijnt. stage.py kent ook al het projectformaat van Xcode
+    # 27.2 (project.xcproj), voor als macos-latest zo ver is.
+    runs-on: macos-latest
     timeout-minutes: 20
-    # Een job met "optional" mag mislukken zonder dat de check rood wordt.
-    continue-on-error: ${{ matrix.optional == true }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # De Xcode die GitHub op macos-latest als standaard aanbiedt. Deze
-          # regel schuift vanzelf mee met nieuwe versies.
-          - name: Xcode van macos-latest
-            runner: macos-latest
-          # Xcode 27.2 schrijft het project in een nieuw formaat
-          # (project.xcproj in plaats van project.pbxproj). Tot macos-latest
-          # zelf zo ver is, bouwt deze job met de nieuwste Xcode op GitHub's
-          # preview-runner. Verdwijnt die runner, haal deze regel dan weg.
-          - name: nieuwste Xcode, preview-runner
-            runner: xcode-27
-            newest: true
-            optional: true
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Nieuwste Xcode op de runner kiezen
-        if: matrix.newest
-        run: |
-          python3 - <<'PY'
-          import glob
-          import os
-          import re
-
-          found = []
-          for path in glob.glob("/Applications/Xcode_*.app"):
-              # Alleen uitgebrachte versies: een beta heet Xcode_27.3_beta.app.
-              match = re.fullmatch(r"/Applications/Xcode_(\d+(?:\.\d+)*)\.app", path)
-              if match:
-                  found.append((tuple(int(part) for part in match.group(1).split(".")), path))
-
-          if found:
-              newest = max(found)[1]
-              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-                  env.write(f"DEVELOPER_DIR={newest}/Contents/Developer\n")
-              print(f"Gekozen: {newest}")
-          else:
-              print("::warning::Geen /Applications/Xcode_<versie>.app gevonden; de standaard-Xcode van de runner wordt gebruikt.")
-          PY
 
       - name: Xcode-versie
         run: xcodebuild -version
@@ -136,6 +98,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: xcodebuild-log-${{ matrix.runner }}
+          name: xcodebuild-log
           path: safari/build/xcodebuild.log*
           if-no-files-found: ignore

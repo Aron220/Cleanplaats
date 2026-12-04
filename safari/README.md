@@ -70,8 +70,6 @@ Wat niet is aangepast: de link "Schrijf een review" wijst in Safari naar de Chro
 - **Extensiemap** (Linux): zet de map voor Safari klaar met `stage.py`. Dit is de stap die rood wordt als een wijziging in de extensie de Safari-versie raakt. De melding zegt wat er mist, bijvoorbeeld dat `collect()` uit `package.py` weg is, dat het manifest geen `background.scripts` meer heeft of dat `browserAPI` niet meer met `var` wordt aangemaakt.
 - **App** (macOS): bouwt de app zonder certificaat met de Xcode van de runner. Er wordt niets ondertekend, geïnstalleerd of gepubliceerd.
 
-Er draait een tweede macOS-job op een preview-runner van GitHub, met de nieuwste Xcode. Die telt niet mee voor het eindresultaat, omdat zo'n runner kan veranderen of verdwijnen.
-
 ## Bestanden
 
 ```text
