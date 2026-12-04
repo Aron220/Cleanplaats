@@ -48,13 +48,13 @@ Zet daarna in Safari > Instellingen > Geavanceerd de functies voor webontwikkela
 
 ## Wat in Safari anders is
 
-`stage.py` zet een kopie van de extensie klaar in `safari/build/extension` en past daarin alleen het manifest aan:
+`stage.py` zet een kopie van de extensie klaar in `safari/build/extension`. Alleen het manifest van de kopie wordt aangepast, en er gaan vier scripts uit `extension/` mee:
 
 | Verschil | Waarom |
 | --- | --- |
 | Recht `declarativeNetRequestWithHostAccess` erbij | Safari voert een redirect-regel alleen uit voor een extensie met dat recht. De instelling "resultaten per pagina" is zo'n regel. |
 | Achtergrond als pagina (`background.scripts`), niet als service worker | Hetzelfde pad als in Firefox, waar de keep-alive voor geschreven is. Een service worker laat zich in Safari bovendien slecht inspecteren. |
-| Drie scripts uit `extension/` erbij | Safari kent `webNavigation.onHistoryStateUpdated` niet. Zonder vervanger worden de standaardsortering en het aantal resultaten per pagina niet opnieuw in de URL gezet zodra de site zonder herladen naar een andere zoekopdracht gaat. Twee scripts melden dat moment vanaf de pagina; `background.js` geeft het in de achtergrond door aan de bestaande listener. |
+| Vervanger voor `webNavigation.onHistoryStateUpdated` | Safari kent dat event niet. Zonder vervanger worden de standaardsortering en het aantal resultaten per pagina niet opnieuw in de URL gezet zodra de site zonder herladen naar een andere zoekopdracht gaat. `history-bridge.js` en `history-relay.js` melden dat moment vanaf de pagina; `background.js` geeft het in de achtergrond door aan de bestaande listener. |
 | Blokkeerregels één voor één bijwerken, en nakijken | Safari vergelijkt `removeRuleIds` met een lijst in het geheugen die pas even na het opstarten gevuld is. Een update bij het opstarten verwijdert daardoor niets en strandt op "do not have unique IDs", omdat de regels van de vorige keer nog zijn opgeslagen. `background.js` voert updates na elkaar uit, kijkt met `getDynamicRules()` of ze echt zijn opgeslagen en probeert het anders kort daarna opnieuw. |
 | `scroll-guard.js` als content script | Marktplaats zet de pagina op slot zolang de fotoviewer open is, met één regel in de eigen stylesheet: `html:has(> body.ReactModal__Body--open .hz-Modal) { overflow: hidden }`. In Safari bleef dat slot na het sluiten van de viewer soms staan, en dan scrolt de pagina niet meer tot je herlaadt. Het script haalt een slot weg waar geen venster meer bij hoort, en blijft eraf zolang er wel een venster open is. |
 | `browser_specific_settings` alleen voor Safari, ondergrens 18.4 | 18.4 is de eerste versie die `initiatorDomains` in blokkeerregels kent. Daarzonder zouden de regels op elke site gelden in plaats van alleen op Marktplaats, 2dehands en 2ememain. |
@@ -62,6 +62,15 @@ Zet daarna in Safari > Instellingen > Geavanceerd de functies voor webontwikkela
 Welke bestanden meegaan bepaalt `collect()` in `package.py`, dezelfde lijst als voor de winkels. Een nieuw bestand in `content/` of `background/` gaat dus vanzelf mee naar Safari.
 
 Wat niet is aangepast: de link "Schrijf een review" wijst in Safari naar de Chrome Web Store, en er is geen versie voor iPhone of iPad.
+
+## Build-check
+
+`.github/workflows/safari-build.yml` draait bij elke push en elke pull request, behalve als alleen Markdown-bestanden of `docs/` veranderen. Je hebt er geen Mac voor nodig.
+
+- **Extensiemap** (Linux): zet de map voor Safari klaar met `stage.py`. Dit is de stap die rood wordt als een wijziging in de extensie de Safari-versie raakt. De melding zegt wat er mist, bijvoorbeeld dat `collect()` uit `package.py` weg is, dat het manifest geen `background.scripts` meer heeft of dat `browserAPI` niet meer met `var` wordt aangemaakt.
+- **App** (macOS): bouwt de app zonder certificaat met de Xcode van de runner. Er wordt niets ondertekend, geïnstalleerd of gepubliceerd.
+
+Er draait een tweede macOS-job op een preview-runner van GitHub, met de nieuwste Xcode. Die telt niet mee voor het eindresultaat, omdat zo'n runner kan veranderen of verdwijnen.
 
 ## Bestanden
 
