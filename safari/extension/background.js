@@ -196,6 +196,7 @@
     }
 
     // A plain assignment on purpose: browserAPI is a global of the script
-    // before this one, and every script after it reads that global.
+    // before this one, and every script after it reads that global. It has to
+    // be declared with var there, a const would refuse this; stage.py checks.
     browserAPI = layerOver(api, overrides);
 })();
