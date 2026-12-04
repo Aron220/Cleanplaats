@@ -72,6 +72,16 @@ De makkelijkste weg is via de winkel van je browser:
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Kies `Load Temporary Add-on` en selecteer [manifest.json](manifest.json).
 
+**Safari (macOS)**
+
+Cleanplaats staat niet in de App Store, maar met Xcode bouw je hem zelf:
+
+1. Clone deze repository.
+2. Draai `safari/build.sh`.
+3. Zet Cleanplaats aan in Safari > Instellingen > Extensies.
+
+Wat je nodig hebt en hoe je bijwerkt staat in [safari/README.md](safari/README.md). De Safari-versie is door de community bijgedragen en wordt niet door mij getest. Zet er bij een issue even bij dat het om Safari gaat.
+
 ## Ontwikkeling
 
 Er is geen buildstap: de extensie draait direct op de bestanden in de repo.
