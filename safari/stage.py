@@ -13,12 +13,13 @@ met de paar verschillen die Safari vraagt:
      in plaats van als service worker. Dat is het pad waarvoor de keep-alive in
      background/keepalive.js geschreven is, en in Safari het makkelijkst te
      inspecteren.
-  3. Drie kleine scripts uit safari/extension/ gaan mee. Safari kent
-     webNavigation.onHistoryStateUpdated niet; twee ervan melden hetzelfde
-     moment vanaf de pagina. Het derde, safari/background.js, vangt dat op in
-     de achtergrond en zorgt dat blokkeerregels één voor één worden bijgewerkt
-     en ook echt zijn opgeslagen, waar Safari bij het opstarten anders over
-     struikelt. Het laadt direct na het script dat browserAPI definieert.
+  3. Safari kent webNavigation.onHistoryStateUpdated niet.
+     safari/history-bridge.js en safari/history-relay.js melden hetzelfde
+     moment vanaf de pagina, safari/background.js vangt dat op in de
+     achtergrond. Dat laatste script zorgt er ook voor dat blokkeerregels één
+     voor één worden bijgewerkt en echt zijn opgeslagen, waar Safari bij het
+     opstarten anders over struikelt. Het laadt direct na het script dat
+     browserAPI definieert (met var, zie browser_api_script_index).
   4. safari/scroll-guard.js gaat mee als content script. Na het sluiten van de
      fotoviewer blijft de pagina in Safari soms op slot staan; dat script
      haalt een slot weg waar geen venster meer bij hoort.
@@ -79,12 +80,30 @@ def browser_api_script_index(scripts):
     die variabele bestaat, en voordat een ander script hem gebruikt. Het script
     dat hem definieert wordt hier opgezocht in plaats van bij naam genoemd,
     zodat een hernoemd bestand geen stille fout wordt.
+
+    Alleen een definitie met var telt. De laag komt erover door browserAPI
+    opnieuw toe te wijzen, en een const weigert dat: de achtergrond zou dan
+    zonder de laag draaien, en dat merk je pas in Safari.
     """
-    definition = re.compile(r"^\s*(?:var|let|const)\s+browserAPI\s*=", re.M)
-    for index, name in enumerate(scripts):
+    definition = re.compile(r"^\s*var\s+browserAPI\s*=", re.M)
+    other = re.compile(r"^\s*(let|const)\s+browserAPI\b", re.M)
+
+    sources = []
+    for name in scripts:
         path = ROOT / name
-        if path.is_file() and definition.search(path.read_text(encoding="utf-8")):
+        sources.append(path.read_text(encoding="utf-8") if path.is_file() else "")
+
+    for index, source in enumerate(sources):
+        if definition.search(source):
             return index
+
+    for name, source in zip(scripts, sources):
+        found = other.search(source)
+        if found:
+            sys.exit(
+                f"{name} maakt browserAPI aan met {found.group(1)}; "
+                "safari/extension/background.js wijst die variabele opnieuw toe en rekent op var."
+            )
     sys.exit(
         "geen background-script gevonden dat browserAPI definieert; "
         "safari/extension/background.js en safari/stage.py moeten daarop worden aangepast."
