@@ -1,0 +1,141 @@
+name: Safari build
+
+# Build-check voor safari/. Zet de extensiemap voor Safari klaar en bouwt de
+# app zonder certificaat. Er wordt niets ondertekend, geïnstalleerd of
+# gepubliceerd.
+#
+# Wordt dit rood na een wijziging in de extensie, kijk dan eerst bij de job
+# "Extensiemap": stage.py zegt daar wat het mist. Zie safari/README.md.
+
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stage:
+    name: Extensiemap
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Scripts nakijken
+        run: |
+          bash -n safari/build.sh
+          python3 -m py_compile safari/stage.py
+          for script in safari/extension/*.js; do node --check "$script"; done
+
+      - name: Extensiemap klaarzetten
+        run: bash safari/build.sh --stage-only
+
+      - name: Zip voor de winkels blijft zonder safari/
+        run: |
+          python3 package.py > /dev/null
+          count="$(unzip -Z1 cleanplaats-*.zip | grep -c '^safari/' || true)"
+          if [ "$count" != "0" ]; then
+            echo "FOUT: package.py neemt safari/ mee in de zip voor de winkels"
+            exit 1
+          fi
+
+  app:
+    name: App (${{ matrix.name }})
+    needs: stage
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    # Een job met "optional" mag mislukken zonder dat de check rood wordt.
+    continue-on-error: ${{ matrix.optional == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # De Xcode die GitHub op macos-latest als standaard aanbiedt. Deze
+          # regel schuift vanzelf mee met nieuwe versies.
+          - name: Xcode van macos-latest
+            runner: macos-latest
+          # Xcode 27.2 schrijft het project in een nieuw formaat
+          # (project.xcproj in plaats van project.pbxproj). Tot macos-latest
+          # zelf zo ver is, bouwt deze job met de nieuwste Xcode op GitHub's
+          # preview-runner. Verdwijnt die runner, haal deze regel dan weg.
+          - name: nieuwste Xcode, preview-runner
+            runner: xcode-27
+            newest: true
+            optional: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Nieuwste Xcode op de runner kiezen
+        if: matrix.newest
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+
+          found = []
+          for path in glob.glob("/Applications/Xcode_*.app"):
+              # Alleen uitgebrachte versies: een beta heet Xcode_27.3_beta.app.
+              match = re.fullmatch(r"/Applications/Xcode_(\d+(?:\.\d+)*)\.app", path)
+              if match:
+                  found.append((tuple(int(part) for part in match.group(1).split(".")), path))
+
+          if found:
+              newest = max(found)[1]
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  env.write(f"DEVELOPER_DIR={newest}/Contents/Developer\n")
+              print(f"Gekozen: {newest}")
+          else:
+              print("::warning::Geen /Applications/Xcode_<versie>.app gevonden; de standaard-Xcode van de runner wordt gebruikt.")
+          PY
+
+      - name: Xcode-versie
+        run: xcodebuild -version
+
+      - name: App bouwen zonder certificaat
+        run: |
+          mkdir -p "$RUNNER_TEMP/Applications"
+          INSTALL_DIR="$RUNNER_TEMP/Applications" bash safari/build.sh --unsigned --no-open
+
+      - name: Resultaat controleren
+        run: |
+          app="$RUNNER_TEMP/Applications/Cleanplaats.app"
+          appex="$app/Contents/PlugIns/Cleanplaats Extension.appex"
+          resources="$appex/Contents/Resources"
+          version="$(python3 -c 'import json; print(json.load(open("manifest.json", encoding="utf-8"))["version"])')"
+
+          check() { [ "$2" = "$3" ] || { echo "FOUT: $1 is '$2', verwacht '$3'"; exit 1; }; }
+          check "versie van de app" "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" "$version"
+          check "bundle-id van de app" "$(defaults read "$app/Contents/Info" CFBundleIdentifier)" "local.cleanplaats.unsigned"
+          check "bundle-id van de extensie" "$(defaults read "$appex/Contents/Info" CFBundleIdentifier)" "local.cleanplaats.unsigned.Extension"
+
+          for file in manifest.json background/init.js content/init.js safari/background.js safari/history-bridge.js safari/history-relay.js safari/scroll-guard.js; do
+            [ -f "$resources/$file" ] || { echo "FOUT: $file zit niet in de extensie"; exit 1; }
+          done
+          cmp "$resources/manifest.json" safari/build/extension/manifest.json
+
+          codesign --verify --deep --strict "$app"
+          echo "Cleanplaats $version gebouwd: $app"
+          for format in project.pbxproj project.xcproj; do
+            if [ -e "safari/build/xcode/Cleanplaats/Cleanplaats.xcodeproj/$format" ]; then echo "Projectformaat: $format"; fi
+          done
+
+      - name: Logboek van xcodebuild bewaren
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcodebuild-log-${{ matrix.runner }}
+          path: safari/build/xcodebuild.log*
+          if-no-files-found: ignore
