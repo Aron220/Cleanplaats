@@ -1400,7 +1400,8 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
     '3.0.2': {
         intro: 'Nieuw in deze versie:',
         highlights: [
-            'Ga je terug naar de beginpagina, dan kom je weer uit bij de advertenties waar je was. Geen lege grijze of zwarte vakken meer.'
+            'Ga je terug naar de beginpagina, dan kom je weer uit bij de advertenties waar je was. Geen lege grijze of zwarte vakken meer.',
+            'Scroll je onderaan de beginpagina weer omhoog, dan houden nieuwe advertenties je niet meer bij de onderkant vast.'
         ],
         note: null
     },
@@ -1585,7 +1586,8 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
     '3.0.2': {
         intro: 'Nouveautés de cette version :',
         highlights: [
-            'Quand vous revenez à la page d\'accueil, vous retrouvez les annonces où vous étiez. Plus de cases grises ou noires vides.'
+            'Quand vous revenez à la page d\'accueil, vous retrouvez les annonces où vous étiez. Plus de cases grises ou noires vides.',
+            'Quand vous remontez depuis le bas de la page d\'accueil, les nouvelles annonces ne vous retiennent plus en bas.'
         ],
         note: null
     },
