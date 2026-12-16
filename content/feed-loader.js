@@ -21,11 +21,13 @@
  *    nothing asks for more. The place in the feed is saved when the page is
  *    left, and on the way back the cached pages are loaded up to the number
  *    of cards there were, by holding the marker in view (invisibly) one page
- *    at a time. Then the card that was at the top is put back where it was,
+ *    at a time, some 200 ms a page. The feed and the footer are hidden
+ *    meanwhile, so the user does not watch the footer and a scrollbar on
+ *    the move. Then the card that was at the top is put back where it was,
  *    and kept there for two seconds, because Firefox moves the scroll once
  *    more when the page has loaded. This stops at that number, at the first
  *    page that has to come from the network, at any key, wheel, click or
- *    touch from the user, or after ten seconds, so it can never run on into
+ *    touch from the user, or after eight seconds, so it can never run on into
  *    the feed: a scroll position that Chromium's scroll anchoring drags along
  *    does not matter to it. (An earlier version did run on that way.)
  *
@@ -40,14 +42,19 @@ var CLEANPLAATS_FEED_MARKER_MARGIN = 1000;
 // it counts as stuck. The site itself asks after 100 ms.
 var CLEANPLAATS_FEED_STUCK_MS = 450;
 var CLEANPLAATS_FEED_STUCK_TRIES = 3;
-// How long the marker is kept in view for one page while coming back.
-var CLEANPLAATS_FEED_HOLD_MS = 1500;
+// How long the marker is kept in view for one page while coming back, and
+// how many of those may go by in a row without a page before it gives up.
+// A page from the cache comes some 100 ms after the site sees the marker.
+var CLEANPLAATS_FEED_HOLD_MS = 400;
+var CLEANPLAATS_FEED_RESTORE_TRIES = 6;
 var CLEANPLAATS_FEED_POSITION_KEY = 'cleanplaats-feed-position';
 // The site keeps its cache this long.
 var CLEANPLAATS_FEED_POSITION_MAX_AGE = 6 * 60 * 60 * 1000;
-var CLEANPLAATS_FEED_RESTORE_TIMEOUT = 10000;
+var CLEANPLAATS_FEED_RESTORE_TIMEOUT = 8000;
 // How long after coming back the card is kept in place, see finishFeedRestore().
 var CLEANPLAATS_FEED_GUARD_MS = 2000;
+// The longest the feed stays hidden after that, waiting for the page to load.
+var CLEANPLAATS_FEED_SHOW_LATEST_MS = 1500;
 var CLEANPLAATS_FEED_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'mousedown'];
 
 var feedLoaderState = {
@@ -74,6 +81,7 @@ function nudgeFeedLoader() {
     if (state.hold) {
         if (getFeedGridCards().length === state.hold.count && Date.now() < state.hold.until) return;
         if (getFeedGridCards().length === state.hold.count && state.restore) state.restore.misses++;
+        else if (state.restore) state.restore.misses = 0;
         releaseFeedMarker(marker);
     }
     if (state.busy) return;
@@ -107,6 +115,26 @@ function startFeedLoader() {
     if (!saved) return;
 
     state.restore = { ...saved, misses: 0, fromNetwork: false, deadline: Date.now() + CLEANPLAATS_FEED_RESTORE_TIMEOUT };
+    // The feed and the footer stay out of sight meanwhile (content.css): the
+    // browser has put the scroll in the footer, and the pages coming in would
+    // pull the scrollbar along. No scroll anchoring either, which in Chromium
+    // drags the scroll along with every page added above it.
+    document.documentElement.setAttribute('data-cleanplaats-feed-restoring', '');
+    // Every page that comes in is the cue for the next one. The cleanup pass
+    // would see it too, but later.
+    const root = document.getElementById('homepage-root') || document.querySelector('.FeedItemList-module-container')?.parentElement;
+    if (root) {
+        let queued = false;
+        state.restore.mutations = new MutationObserver(() => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(() => {
+                queued = false;
+                nudgeFeedLoader();
+            });
+        });
+        state.restore.mutations.observe(root, { childList: true, subtree: true });
+    }
     CLEANPLAATS_FEED_INPUT_EVENTS.forEach(type => {
         window.addEventListener(type, cancelFeedRestore, { passive: true, capture: true });
     });
@@ -194,7 +222,7 @@ function pulseFeedMarker(marker, holdInView) {
         marker.style.transform = `translateY(${Math.round(-top)}px)`;
         state.hold = { count: getFeedGridCards().length, until: Date.now() + CLEANPLAATS_FEED_HOLD_MS };
         setTimeout(nudgeFeedLoader, CLEANPLAATS_FEED_HOLD_MS + 50);
-    }, 50)));
+    }, 30)));
 }
 
 function releaseFeedMarker(marker) {
@@ -251,7 +279,7 @@ function stepFeedRestore(marker) {
     const restore = feedLoaderState.restore;
     const count = getFeedGridCards().length;
     if (count >= restore.cards || restore.fromNetwork || isFeedPaused()
-        || restore.misses >= CLEANPLAATS_FEED_STUCK_TRIES || Date.now() > restore.deadline) {
+        || restore.misses >= CLEANPLAATS_FEED_RESTORE_TRIES || Date.now() > restore.deadline) {
         finishFeedRestore(marker, true);
         return;
     }
@@ -276,9 +304,11 @@ function finishFeedRestore(marker, scrollBack) {
     if (!restore) return;
     feedLoaderState.restore = null;
     restore.observer?.disconnect();
+    restore.mutations?.disconnect();
     if (marker && (feedLoaderState.hold || feedLoaderState.busy)) releaseFeedMarker(marker);
     if (!scrollBack) {
         endFeedGuard();
+        showFeedAgain();
         return;
     }
 
@@ -290,12 +320,27 @@ function finishFeedRestore(marker, scrollBack) {
     // card is kept in its place for a while after, until the user moves.
     const guard = { card, offset: restore.offset, y: restore.y, until: Date.now() + CLEANPLAATS_FEED_GUARD_MS };
     feedLoaderState.guard = guard;
-    if (document.readyState !== 'complete') {
-        window.addEventListener('load', () => {
-            guard.until = Math.max(guard.until, Date.now() + CLEANPLAATS_FEED_GUARD_MS);
-        }, { once: true });
-    }
     keepFeedPosition(true);
+    // Shown again once the card is in place: right away when the page has
+    // loaded, else after the load and Firefox's jump that comes with it, but
+    // never more than a moment later, whatever else the page is loading.
+    if (document.readyState === 'complete') {
+        requestAnimationFrame(showFeedAgain);
+        return;
+    }
+    const fallback = setTimeout(showFeedAgain, CLEANPLAATS_FEED_SHOW_LATEST_MS);
+    window.addEventListener('load', () => {
+        guard.until = Math.max(guard.until, Date.now() + CLEANPLAATS_FEED_GUARD_MS);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            keepFeedPosition();
+            clearTimeout(fallback);
+            showFeedAgain();
+        }));
+    }, { once: true });
+}
+
+function showFeedAgain() {
+    document.documentElement.removeAttribute('data-cleanplaats-feed-restoring');
 }
 
 function keepFeedPosition(force) {

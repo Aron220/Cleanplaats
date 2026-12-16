@@ -2238,6 +2238,18 @@
     display: none !important;
   }
 
+  /* Coming back to the homepage, while the feed loads its pages up to where
+     the user was. Hidden, not removed, so the page keeps its height and the
+     site's observer still sees the marker. See content/feed-loader.js. */
+  html[data-cleanplaats-feed-restoring] {
+    overflow-anchor: none;
+  }
+
+  html[data-cleanplaats-feed-restoring] #main-container,
+  html[data-cleanplaats-feed-restoring] .hz-Page-footer {
+    visibility: hidden !important;
+  }
+
   /* The photo grid's viewed badge sits on the card, beside the site's
      favourite heart in the photo's top-right corner. */
   .hz-StructuredListing.cleanplaats-viewed-listing {
