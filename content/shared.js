@@ -1355,6 +1355,13 @@ var CLEANPLAATS = {
         // How many feed cards there were when "Verder laden" was clicked. See
         // updateFeedPause().
         feedResumedAt: 0,
+        // The last nudge of the feed's loader, and the one under way ('out',
+        // 'held' or false). See nudgeFeedLoader().
+        feedNudgedAt: '',
+        feedNudgedCount: 0,
+        feedNudging: false,
+        feedNudgeTimer: 0,
+        feedNudgeScrollWatched: false,
         // The ads of blocked sellers, which is how the homepage feed gets
         // matched. See content/feed-sellers.js.
         sellerAds: { ads: {}, picked: {}, quickAt: {}, fullAt: {}, sizes: {}, chains: {}, resolved: new Map() },
