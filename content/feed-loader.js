@@ -18,7 +18,11 @@
  * 2. Coming back lands in the footer. On the back button or F5 the browser
  *    puts the scroll back while the feed has rebuilt only its first page, so
  *    the page is too short and the scroll ends up below the marker, where
- *    nothing asks for more. The place in the feed is saved when the page is
+ *    nothing asks for more. The real fix for this is in search-bridge.js:
+ *    it folds the cached pages into one before the site reads them, so the
+ *    whole feed is drawn at once and the browser lands right by itself.
+ *    What follows here is the fallback for when that fold did not happen
+ *    (the site changed its cache, say). The place in the feed is saved when the page is
  *    left, and on the way back the cached pages are loaded up to the number
  *    of cards there were, by holding the marker in view (invisibly) one page
  *    at a time, some 200 ms a page. The feed and the footer are hidden
@@ -113,8 +117,21 @@ function startFeedLoader() {
 
     const saved = readFeedPosition();
     if (!saved) return;
-
     state.restore = { ...saved, misses: 0, fromNetwork: false, deadline: Date.now() + CLEANPLAATS_FEED_RESTORE_TIMEOUT };
+    CLEANPLAATS_FEED_INPUT_EVENTS.forEach(type => {
+        window.addEventListener(type, cancelFeedRestore, { passive: true, capture: true });
+    });
+
+    // Normally the search bridge has folded the cached pages into one and the
+    // whole feed is there at once. The browser then mostly puts the scroll
+    // back itself, but Chromium sometimes does so a moment before the feed is
+    // drawn and lands too high: put the card back and keep it there a while.
+    // Everything below is only for when the fold did not happen.
+    if (getFeedGridCards().length >= saved.cards) {
+        finishFeedRestore(document.querySelector(CLEANPLAATS_FEED_MARKER_SELECTOR), true);
+        return;
+    }
+
     // The feed and the footer stay out of sight meanwhile (content.css): the
     // browser has put the scroll in the footer, and the pages coming in would
     // pull the scrollbar along. No scroll anchoring either, which in Chromium
@@ -135,9 +152,6 @@ function startFeedLoader() {
         });
         state.restore.mutations.observe(root, { childList: true, subtree: true });
     }
-    CLEANPLAATS_FEED_INPUT_EVENTS.forEach(type => {
-        window.addEventListener(type, cancelFeedRestore, { passive: true, capture: true });
-    });
     // A page that is not in the cache any more is the end of what was there.
     try {
         state.restore.observer = new PerformanceObserver(list => {

@@ -2238,6 +2238,21 @@
     display: none !important;
   }
 
+  /* What lies under the homepage feed: its load marker, our pause note, the
+     category links and the footer. Scroll down that far and the feed loads
+     its next page above you, and the browser's scroll anchoring then keeps
+     you on whatever of these is in view, so you stay at the bottom while
+     the page keeps growing and only get away by scrolling up fast. Not
+     anchoring on these lets the new cards push them down out of view. */
+  .hz-Page-body:has(#homepage-root) :is(
+    .FeedItemList-module-container > .hz-ContentCards + div,
+    #cleanplaats-feed-pause,
+    .hz-Page-content > .hz-Page-element--full-width,
+    .hz-Page-footer
+  ) {
+    overflow-anchor: none;
+  }
+
   /* Coming back to the homepage, while the feed loads its pages up to where
      the user was. Hidden, not removed, so the page keeps its height and the
      site's observer still sees the marker. See content/feed-loader.js. */

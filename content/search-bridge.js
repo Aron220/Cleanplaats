@@ -46,6 +46,113 @@
     // reaches, with counts. Only the latest matters, so it replaces.
     let lastCategories = null;
 
+    // Coming back to the homepage feed. The site keeps the feed pages it
+    // loaded in sessionStorage (HOMEPAGE_FEED_<type>[_<postcode>]_V2..., for
+    // six hours) and on a return visit serves them again one page at a time,
+    // each only after its load marker under the cards has been seen. A page
+    // from there arrives within the same render, so the marker never sees a
+    // change and the feed stalls on grey placeholders, and the browser puts
+    // the scroll back while only the first page is there, in the footer.
+    //
+    // So before the site reads it, every page in that cache is put into the
+    // first one. The site then draws the whole feed in one go and the browser
+    // finds the page as long as it was. The site goes on to ask for "page 1"
+    // next, which it already has, so its requests are moved on by the number
+    // of pages folded in (the offset), kept per cache and only while the cache
+    // is the same one (its _CREATED stamp). The site stores what comes back
+    // under its own page number, and the next fold adds those pages on top.
+    const FEED_CACHE_PATTERN = /^HOMEPAGE_FEED_.+_VALUE$/;
+    const FEED_OFFSETS_KEY = 'cleanplaats-feed-offsets';
+
+    function readFeedOffsets() {
+        try {
+            const offsets = JSON.parse(sessionStorage.getItem(FEED_OFFSETS_KEY) || '{}');
+            return offsets && typeof offsets === 'object' ? offsets : {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    function foldFeedCaches() {
+        if (location.pathname !== '/') return;
+        let keys;
+        try {
+            keys = Object.keys(sessionStorage).filter(key => FEED_CACHE_PATTERN.test(key));
+        } catch (error) {
+            return;
+        }
+        if (!keys.length) return;
+
+        const offsets = readFeedOffsets();
+        let changed = false;
+        for (const key of keys) {
+            try {
+                const raw = sessionStorage.getItem(key) || '';
+                // Cheap look first: a cache of one page needs nothing, and
+                // that is most of them.
+                const head = /^\{"feedItemsPage":(\d+)/.exec(raw);
+                if (!head || head[1] === '0') continue;
+
+                const data = JSON.parse(raw);
+                const lastPage = data?.feedItemsPage;
+                const pages = data?.feedItems;
+                if (!Number.isInteger(lastPage) || lastPage < 1 || !pages || typeof pages !== 'object') continue;
+
+                // In the site's own order, doubles and all: the page has to be
+                // exactly as long as it was for the scroll to land right.
+                const items = [];
+                for (let page = 0; page <= lastPage; page++) {
+                    if (Array.isArray(pages[page])) items.push(...pages[page]);
+                }
+                if (!items.length) continue;
+
+                const base = key.slice(0, -'_VALUE'.length);
+                const created = sessionStorage.getItem(`${base}_CREATED`);
+                const previous = offsets[base]?.created === created ? offsets[base].offset : 0;
+                sessionStorage.setItem(key, JSON.stringify({ ...data, feedItemsPage: 0, feedItems: { 0: items } }));
+                offsets[base] = { created, offset: previous + lastPage };
+                changed = true;
+            } catch (error) {
+                // Left as the site wrote it: the site's own way back still works.
+            }
+        }
+        if (changed) {
+            try {
+                sessionStorage.setItem(FEED_OFFSETS_KEY, JSON.stringify(offsets));
+            } catch (error) {
+                // Without the offset the site would ask for pages it has: put
+                // nothing over that.
+            }
+        }
+    }
+
+    // The request for a feed page, moved on by the offset of its cache.
+    function shiftFeedRequest(url) {
+        try {
+            const parsed = new URL(url, location.origin);
+            const page = Number(parsed.searchParams.get('page'));
+            if (!(page > 0)) return url;
+
+            const postcode = parsed.searchParams.get('postcode');
+            const base = `HOMEPAGE_FEED_${parsed.searchParams.get('feedType')}${postcode ? `_${postcode}` : ''}_V2`;
+            const offsets = readFeedOffsets();
+            const match = Object.keys(offsets).find(key =>
+                (key === base || key.startsWith(`${base}_`))
+                && offsets[key].created === sessionStorage.getItem(`${key}_CREATED`)
+                && offsets[key].offset > 0);
+            if (!match) return url;
+
+            parsed.searchParams.set('page', String(page + offsets[match].offset));
+            return typeof url === 'string' && !/^https?:/i.test(url)
+                ? parsed.pathname + parsed.search
+                : parsed.href;
+        } catch (error) {
+            return url;
+        }
+    }
+
+    foldFeedCaches();
+
     function post(listings) {
         window.postMessage({ source: SOURCE, type: 'listings', listings }, window.location.origin);
     }
@@ -138,6 +245,9 @@
     }
 
     window.fetch = function (...args) {
+        if (typeof args[0] === 'string' && args[0].includes(FEED_PATH)) {
+            args[0] = shiftFeedRequest(args[0]);
+        }
         const responsePromise = originalFetch.apply(window, args);
 
         const url = getRequestUrl(args[0]);
