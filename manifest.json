@@ -66,6 +66,7 @@
           "content/notifications.js",
           "content/seller-verification.js",
           "content/feed-sellers.js",
+          "content/feed-loader.js",
           "content/bid-listings.js",
           "content/cleanup.js",
           "content/range-filters.js",
