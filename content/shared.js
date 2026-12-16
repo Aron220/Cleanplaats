@@ -1404,6 +1404,13 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.0.1': {
+        intro: 'Nieuw in deze versie:',
+        highlights: [
+            'Ga je terug naar de beginpagina, dan laden de advertenties weer gewoon, in plaats van lege grijze of zwarte vakken.'
+        ],
+        note: null
+    },
     '3.0.0': {
         intro: 'Nieuw in deze versie:',
         highlights: [
@@ -1575,6 +1582,13 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.0.1': {
+        intro: 'Nouveautés de cette version :',
+        highlights: [
+            'Quand vous revenez à la page d\'accueil, les annonces se chargent à nouveau normalement, au lieu de cases grises ou noires vides.'
+        ],
+        note: null
+    },
     '3.0.0': {
         intro: 'Nouveautés de cette version :',
         highlights: [
