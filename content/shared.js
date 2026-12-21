@@ -1397,6 +1397,13 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.0.3': {
+        intro: 'Nieuw in deze versie:',
+        highlights: [
+            'Met 50 of 100 resultaten per pagina toont pagina 2 nu echt de volgende advertenties, en niet opnieuw die van pagina 1.'
+        ],
+        note: null
+    },
     '3.0.2': {
         intro: 'Nieuw in deze versie:',
         highlights: [
@@ -1583,6 +1590,13 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.0.3': {
+        intro: 'Nouveautés de cette version :',
+        highlights: [
+            'Avec 50 ou 100 résultats par page, la page 2 affiche maintenant vraiment les annonces suivantes, et plus celles de la page 1.'
+        ],
+        note: null
+    },
     '3.0.2': {
         intro: 'Nouveautés de cette version :',
         highlights: [
