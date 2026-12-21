@@ -244,9 +244,36 @@
         }
     }
 
+    // The site pages by 30 whatever #limit: says: /p/N/ asks for offset
+    // (N-1)*30, even with our 50 or 100 results per page in the limit. The
+    // search API rounds the offset down to a multiple of the limit, so at 100
+    // per page /p/2/ (offset 30) came back as page 1 again. Only the site's own
+    // requests pass through here; the content script's scans use their own
+    // fetch and already page by the limit.
+    const SITE_PAGE_SIZE = 30;
+
+    function alignSearchOffset(url) {
+        try {
+            const pageMatch = location.pathname.match(/\/p\/(\d+)\/?$/);
+            if (!pageMatch) return url;
+            const page = Number(pageMatch[1]);
+            const parsed = new URL(url, location.origin);
+            const limit = Number(parsed.searchParams.get('limit'));
+            const offset = Number(parsed.searchParams.get('offset'));
+            if (!(limit > SITE_PAGE_SIZE) || offset !== (page - 1) * SITE_PAGE_SIZE) return url;
+            parsed.searchParams.set('offset', String((page - 1) * limit));
+            return /^https?:/i.test(url) ? parsed.href : parsed.pathname + parsed.search;
+        } catch (error) {
+            return url;
+        }
+    }
+
     window.fetch = function (...args) {
         if (typeof args[0] === 'string' && args[0].includes(FEED_PATH)) {
             args[0] = shiftFeedRequest(args[0]);
+        }
+        if (typeof args[0] === 'string' && args[0].includes(SEARCH_PATH)) {
+            args[0] = alignSearchOffset(args[0]);
         }
         const responsePromise = originalFetch.apply(window, args);
 
