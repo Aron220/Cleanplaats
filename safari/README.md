@@ -65,10 +65,10 @@ Wat niet is aangepast: de link "Schrijf een review" wijst in Safari naar de Chro
 
 ## Build-check
 
-`.github/workflows/safari-build.yml` draait bij elke push en elke pull request, behalve als alleen Markdown-bestanden of `docs/` veranderen. Je hebt er geen Mac voor nodig.
+Je hebt er geen Mac voor nodig.
 
-- **Extensiemap** (Linux): zet de map voor Safari klaar met `stage.py`. Dit is de stap die rood wordt als een wijziging in de extensie de Safari-versie raakt. De melding zegt wat er mist, bijvoorbeeld dat `collect()` uit `package.py` weg is, dat het manifest geen `background.scripts` meer heeft of dat `browserAPI` niet meer met `var` wordt aangemaakt.
-- **App** (macOS): bouwt de app zonder certificaat met de Xcode van de runner. Er wordt niets ondertekend, geïnstalleerd of gepubliceerd.
+- **Extensiemap** (Linux, `.github/workflows/safari-build.yml`): draait bij elke push en elke pull request, behalve als alleen Markdown-bestanden of `docs/` veranderen. Zet de map voor Safari klaar met `stage.py`. Dit is de stap die rood wordt als een wijziging in de extensie de Safari-versie raakt. De melding zegt wat er mist, bijvoorbeeld dat `collect()` uit `package.py` weg is, dat het manifest geen `background.scripts` meer heeft of dat `browserAPI` niet meer met `var` wordt aangemaakt.
+- **App** (macOS, `.github/workflows/safari-app.yml`): draait alleen als er iets in `safari/` verandert, of met de hand via Actions > Safari app > Run workflow. Bouwt de app zonder certificaat met de Xcode van de runner. Er wordt niets ondertekend, geïnstalleerd of gepubliceerd. Staat er "not acquired by Runner" bij een mislukte run, dan had GitHub geen Mac vrij en is de job nooit begonnen: start hem later opnieuw.
 
 ## Bestanden
 
