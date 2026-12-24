@@ -21,13 +21,18 @@ var SORT_MODES = {
 };
 
 var API_RULE_ID = 1;
+// Seller pages need the limit in the hash before search-bridge computes the
+// offset. The network rule alone would change the limit after that calculation.
 var HASH_URL_PATTERNS = [
     'https://www.marktplaats.nl/l/',
     'https://www.marktplaats.nl/q/',
+    'https://www.marktplaats.nl/u/',
     'https://www.2dehands.be/l/',
     'https://www.2dehands.be/q/',
+    'https://www.2dehands.be/u/',
     'https://www.2ememain.be/l/',
-    'https://www.2ememain.be/q/'
+    'https://www.2ememain.be/q/',
+    'https://www.2ememain.be/u/'
 ];
 var API_URL_FILTER = '/lrp/api/search';
 var API_REQUEST_DOMAINS = ['marktplaats.nl', '2dehands.be', '2ememain.be'];

@@ -1,6 +1,6 @@
 /**
  * Runs in the page's own JavaScript world (manifest "world": "MAIN"), not in
- * the content script's isolated one. It has two jobs, one per block below.
+ * the content script's isolated one.
  *
  * What travels this way is what a card does not tell us itself:
  *
@@ -319,6 +319,43 @@
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
     });
+})();
+
+// When the build manifest fails to load, Next.js waits 3.8 seconds and then
+// loads the link as a new document. Let the browser follow the same link
+// immediately. A slow or still pending script must never trigger this.
+(() => {
+    function onScriptError(event) {
+        const script = event.target;
+        if (!(script instanceof HTMLScriptElement) || !script.src) return;
+        const url = new URL(script.src, location.href);
+        if (url.origin !== 'https://www.hzcdn.io' ||
+            !/^\/bff\/static\/_next\/static\/[^/]+\/_buildManifest\.js$/.test(url.pathname)) return;
+
+        window.removeEventListener('error', onScriptError, true);
+        document.addEventListener('click', followPageLink, true);
+    }
+
+    function followPageLink(event) {
+        if (window.__BUILD_MANIFEST) {
+            document.removeEventListener('click', followPageLink, true);
+            return;
+        }
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey || !/^\/(?:q|l|u)\//.test(location.pathname)) return;
+
+        const link = event.target.closest?.('.hz-PaginationSection a[href]');
+        if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin ||
+            link.getAttribute('aria-disabled') === 'true' || link.pathname === location.pathname) return;
+
+        const base = path => path.replace(/\/p\/\d+\/?$/, '/');
+        if (base(link.pathname) !== base(location.pathname)) return;
+
+        // Keep the anchor's default action, bypass only the site's click handler.
+        event.stopPropagation();
+    }
+
+    window.addEventListener('error', onScriptError, true);
 })();
 
 /**

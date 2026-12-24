@@ -338,11 +338,5 @@ function setupAllObservers() {
 }
 
 function isSearchResultsPage() {
-    const url = window.location.href;
-    return url.includes('marktplaats.nl/l/') ||
-        url.includes('marktplaats.nl/q/') ||
-        url.includes('2dehands.be/l/') ||
-        url.includes('2dehands.be/q/') ||
-        url.includes('2ememain.be/l/') ||
-        url.includes('2ememain.be/q/');
+    return Boolean(getCleanplaatsSiteKey()) && /^\/(?:l|q|u)\//.test(window.location.pathname);
 }

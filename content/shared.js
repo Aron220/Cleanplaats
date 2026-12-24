@@ -1397,6 +1397,15 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.0.4': {
+        intro: 'Nieuw in deze versie',
+        highlights: [
+            'Als de site de paginanavigatie niet kan laden, begint de gekozen pagina na je klik meteen te laden.',
+            'Bij 50 of 100 resultaten per pagina kun je weer doorbladeren in de advertenties van een verkoper zonder op dezelfde pagina te blijven hangen.',
+            'Verbergen je filters alle advertenties op een pagina? Ook bij 50 of 100 resultaten brengt de zoekknop je nu naar de eerstvolgende pagina met zichtbare advertenties.'
+        ],
+        note: null
+    },
     '3.0.3': {
         intro: 'Nieuw in deze versie:',
         highlights: [
@@ -1590,6 +1599,15 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.0.4': {
+        intro: 'Nouveautés de cette version',
+        highlights: [
+            'Si la navigation entre les pages ne se charge pas, un clic sur un lien de pagination ouvre directement la page choisie.',
+            'Avec 50 ou 100 résultats par page, vous pouvez à nouveau parcourir les annonces d’un vendeur sans rester bloqué sur la même page.',
+            'Vos filtres masquent toutes les annonces d’une page ? Même avec 50 ou 100 résultats par page, le bouton de recherche vous mène désormais à la prochaine page contenant des annonces visibles.'
+        ],
+        note: null
+    },
     '3.0.3': {
         intro: 'Nouveautés de cette version :',
         highlights: [

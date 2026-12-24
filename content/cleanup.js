@@ -772,6 +772,8 @@ function hideElement(element) {
 // --- Empty-page skip feature ---
 
 const MARKTPLAATS_PAGE_SIZE = 30;
+const SEARCH_PAGE_SUFFIX = /\/p\/(\d+)\/?$/;
+const SEARCH_SELLER_PREFIX = /^\/u\/[^/]+\/(\d+)(?=\/|$)/;
 
 function parseLocationHashParams() {
     const hashParams = {};
@@ -889,7 +891,8 @@ function getNextDataQuery() {
         // search. The path is the one part it can never get wrong, and it is also
         // where the category lives, so the path decides.
         const categories = nextData.props?.pageProps?.searchRequestAndResponse?.searchRequest?.categories;
-        const path = window.location.pathname;
+        // A seller's results can have their own /l/ or /q/ path.
+        const path = window.location.pathname.replace(SEARCH_SELLER_PREFIX, '');
         // l2Categories, plural: the site reports the subcategory as a list even
         // when the page shows one. Read as l2Category the key was always
         // undefined, and the path check below then only ever validated the main
@@ -958,6 +961,8 @@ function buildSearchApiUrl(offset, limit) {
     params.set('limit', limit);
     params.set('offset', offset);
 
+    const sellerId = window.location.pathname.match(SEARCH_SELLER_PREFIX)?.[1];
+    if (sellerId) params.append('sellerIds[]', sellerId);
     if (query.searchQuery) params.set('query', query.searchQuery);
     if (query.l1CategoryId) params.set('l1CategoryId', query.l1CategoryId);
     (query.l2CategoryIds || []).forEach(id => params.append('l2CategoryIds[]', id));
@@ -969,6 +974,10 @@ function buildSearchApiUrl(offset, limit) {
     // spelling the URL uses: /lrp/api/search accepts that one and then returns
     // the unfiltered set, which is a whole different list of advertisements
     // than the page is showing.
+    if (hashParams.Language) {
+        query.attributesByKey = (query.attributesByKey || []).filter(value => !value.startsWith('Language:'));
+        query.attributesByKey.push('Language:' + hashParams.Language);
+    }
     ['attributesById', 'attributesByKey', 'attributeRanges'].forEach(key => {
         (query[key] || []).forEach(value => params.append(`${key}[]`, value));
     });
@@ -984,7 +993,7 @@ function buildSearchApiUrl(offset, limit) {
         params.set('sortOrder', hashParams.sortOrder);
     }
 
-    params.set('viewOptions', 'list-view');
+    params.set('viewOptions', hashParams.view === 'gallery-view' ? 'gallery-view' : 'list-view');
 
     return `/lrp/api/search?${params.toString()}`;
 }
@@ -1085,7 +1094,8 @@ async function findFirstNonEmptyOffset(startOffset, pageSize) {
     const BATCH = 5;
 
     for (let scanned = 0; scanned < MAX_PAGES; scanned += BATCH) {
-        const offsets = Array.from({ length: BATCH }, (_, i) => startOffset + (scanned + i) * MARKTPLAATS_PAGE_SIZE);
+        // Match the page boundaries used by alignSearchOffset in search-bridge.
+        const offsets = Array.from({ length: BATCH }, (_, i) => startOffset + (scanned + i) * pageSize);
 
         const results = await Promise.all(offsets.map(async offset => {
             const apiUrl = buildSearchApiUrl(offset, pageSize);
@@ -1119,10 +1129,10 @@ async function findFirstNonEmptyOffset(startOffset, pageSize) {
 }
 
 function buildPageUrl(pageNum) {
-    const cleanPath = window.location.pathname.replace(/\/p\/\d+\//, '/');
-    const hash = window.location.hash;
-    if (pageNum <= 1) return cleanPath + hash;
-    return cleanPath.replace(/\/$/, '') + `/p/${pageNum}/` + hash;
+    const cleanPath = window.location.pathname.replace(SEARCH_PAGE_SUFFIX, '/');
+    const suffix = window.location.search + window.location.hash;
+    if (pageNum <= 1) return cleanPath + suffix;
+    return cleanPath.replace(/\/$/, '') + `/p/${pageNum}/` + suffix;
 }
 
 function removeEmptyPageBanner() {
@@ -1131,10 +1141,8 @@ function removeEmptyPageBanner() {
 
 function updateEmptyPageBanner() {
     if (!isPageHydrated()) return;
-    if (!isMarktplaatsSite() && !is2dehandsFamilySite()) return;
 
-    const href = window.location.href;
-    if (!href.includes('/q/') && !href.includes('/l/')) {
+    if (!isSearchResultsPage()) {
         removeEmptyPageBanner();
         return;
     }
@@ -1187,14 +1195,10 @@ function updateEmptyPageBanner() {
         }, 1800);
 
         const hashParams = parseLocationHashParams();
-        const userLimit = parseInt(hashParams.limit) || CLEANPLAATS.settings.resultsPerPage || MARKTPLAATS_PAGE_SIZE;
-
-        const pageMatch = window.location.pathname.match(/\/p\/(\d+)\//);
-        const currentPage = pageMatch ? parseInt(pageMatch[1]) : 1;
-        // Align nextOffset to page boundaries (multiples of MARKTPLAATS_PAGE_SIZE)
-        // so each scanned offset exactly matches what a /p/N/ URL will load.
-        const currentPageOffset = (currentPage - 1) * MARKTPLAATS_PAGE_SIZE;
-        const nextOffset = Math.ceil((currentPageOffset + userLimit) / MARKTPLAATS_PAGE_SIZE) * MARKTPLAATS_PAGE_SIZE;
+        const userLimit = Number(hashParams.limit) || Number(CLEANPLAATS.settings.resultsPerPage) || MARKTPLAATS_PAGE_SIZE;
+        const currentPage = Number(window.location.pathname.match(SEARCH_PAGE_SUFFIX)?.[1]) || 1;
+        const currentPageOffset = (currentPage - 1) * userLimit;
+        const nextOffset = currentPageOffset + userLimit;
 
         const canSearch = await searchMatchesCurrentPage(currentPageOffset, userLimit);
         if (!canSearch) {
@@ -1216,7 +1220,7 @@ function updateEmptyPageBanner() {
         }
 
         status.textContent = panelText.emptyPageFound;
-        const targetPage = foundOffset / MARKTPLAATS_PAGE_SIZE + 1;
+        const targetPage = foundOffset / userLimit + 1;
         setTimeout(() => { window.location.href = buildPageUrl(targetPage); }, 400);
     });
 }
