@@ -2226,7 +2226,8 @@
 
   /* The photo grid wraps each card in a bare <li> grid cell, which would stay
      behind as a hole in the grid. */
-  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]) {
+  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]),
+  .hz-Listings--photo-view > li:has(> article[data-cleanplaats-hidden]) {
     display: none !important;
   }
 
@@ -2267,11 +2268,13 @@
 
   /* The photo grid's viewed badge sits on the card, beside the site's
      favourite heart in the photo's top-right corner. */
-  .hz-StructuredListing.cleanplaats-viewed-listing {
+  .hz-StructuredListing.cleanplaats-viewed-listing,
+  .hz-Listings--photo-view .cleanplaats-viewed-listing {
     position: relative;
   }
 
-  .hz-StructuredListing .cleanplaats-viewed-badge {
+  .hz-StructuredListing .cleanplaats-viewed-badge,
+  .hz-Listings--photo-view .cleanplaats-viewed-badge {
     top: 14px;
     right: 60px;
   }

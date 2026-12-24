@@ -226,7 +226,7 @@ function unhideListingsByTerm(term) {
     document.querySelectorAll('.hz-Link').forEach(link => {
         const title = getListingTitleText(link);
         if (title.includes(term.toLowerCase())) {
-            const listingEl = link.closest('.hz-StructuredListing') || link;
+            const listingEl = link.closest(CLEANPLAATS_LISTING_SELECTOR) || link;
             listingEl.removeAttribute('data-cleanplaats-hidden');
             listingEl.style.display = '';
         }
@@ -435,7 +435,7 @@ function injectBlacklistButtons() {
 
     const panelText = getPanelLocaleText();
     indexApiListingsFromNextData();
-    document.querySelectorAll('.hz-Listing').forEach(listing => {
+    document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR).forEach(listing => {
         const oldBtn = listing.querySelector('.cleanplaats-blacklist-btn-row');
         const oldTopRight = listing.querySelector('.cleanplaats-seller-topright-mobile');
         const oldInlineBtn = listing.querySelector('.cleanplaats-inline-btn');
@@ -732,7 +732,7 @@ function injectListingBlockButtons() {
     const panelText = getPanelLocaleText();
     const blockedListings = CLEANPLAATS.settings.blockedListings || [];
 
-    document.querySelectorAll('.hz-Listing').forEach(listing => {
+    document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR).forEach(listing => {
         if (listing.hasAttribute('data-cleanplaats-hidden')) return;
 
         const listingId = getListingCardId(listing);

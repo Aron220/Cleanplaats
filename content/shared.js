@@ -23,7 +23,14 @@ var TWH_DESKTOP_LOGO_MATCH = /\/(?:tenant|brand-logo)--(?:nlbe|frbe)(?:\.[a-z0-9
 // jou" / "In je buurt") and the photo-grid search view render as
 // .hz-StructuredListing cards and never contain a single .hz-Listing. Anything that waits for "the listings are there" has to accept both,
 // otherwise it waits forever on the homepage.
-var CLEANPLAATS_LISTING_SELECTOR = '.hz-Listing, .hz-StructuredListing';
+//
+// The car categories have cards of their own (seen December 2026). "Uitgebreid",
+// the view they open in, renders an <article> with none of those classes. "Lijst"
+// still renders .hz-Listing, but with its own names for everything inside it.
+var CLEANPLAATS_CAR_PHOTO_CARD_SELECTOR = 'article[class*="ListingPhotoViewContentCars_card"]';
+var CLEANPLAATS_LISTING_SELECTOR = `.hz-Listing, .hz-StructuredListing, ${CLEANPLAATS_CAR_PHOTO_CARD_SELECTOR}`;
+// The cards that name their seller, and so get the hide buttons under it.
+var CLEANPLAATS_SELLER_CARD_SELECTOR = `.hz-Listing, ${CLEANPLAATS_CAR_PHOTO_CARD_SELECTOR}`;
 
 var CLEANPLAATS_SELLER_NAME_SELECTOR = '.hz-Listing-seller-name, .hz-Listing-seller-name-new, .hz-Listing-seller-link, .hz-Listing-sellerName, .hz-Listing-sellerName-new';
 
@@ -38,6 +45,13 @@ function getSearchResultCards() {
 
 function getGalleryCards() {
     return isSearchResultsPage() ? document.querySelectorAll('.hz-StructuredListing') : [];
+}
+
+// The cards that do not show everything the filters need, see getListingFacts().
+function getCardsMatchedByFacts() {
+    return isSearchResultsPage()
+        ? document.querySelectorAll(`.hz-StructuredListing, .hz-Listing--list-item-cars, ${CLEANPLAATS_CAR_PHOTO_CARD_SELECTOR}`)
+        : [];
 }
 
 // A row names its seller; a photo-grid tile does not, and gets the name from the

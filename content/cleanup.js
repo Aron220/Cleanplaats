@@ -11,7 +11,8 @@ function getListingTitleElement(container) {
         '.hz-Listing-group--title-description',
         '.hz-StructuredListing-body',
         '[class*="ListingTitle_hz-Listing-title"]',
-        '[class*="ListingTitle_hz-StructuredListing-title"]'
+        '[class*="ListingTitle_hz-StructuredListing-title"]',
+        '[class*="ViewContentCars_title__"]'
     ].join(', '));
 }
 
@@ -28,7 +29,8 @@ function getListingDisplayTitle(container) {
         '.hz-StructuredListing-title',
         '.hz-Listing-title',
         '[class*="ListingTitle_hz-Listing-title"]',
-        '[class*="ListingTitle_hz-StructuredListing-title"]'
+        '[class*="ListingTitle_hz-StructuredListing-title"]',
+        '[class*="ViewContentCars_title__"]'
     ].join(', '));
     return titleElement?.textContent?.trim() || getListingTitleText(container);
 }
@@ -41,8 +43,8 @@ function getListingDescriptionText(container) {
     ].join(', '));
     if (el) return el.textContent?.trim().toLowerCase() || '';
 
-    // A photo-grid tile prints no description at all.
-    if (!container.classList.contains('hz-StructuredListing')) return '';
+    // A photo-grid tile prints no description at all, and neither do cars.
+    if (!container.matches(`.hz-StructuredListing, .hz-Listing--list-item-cars, ${CLEANPLAATS_CAR_PHOTO_CARD_SELECTOR}`)) return '';
     return (getListingFacts(container)?.description || '').toLowerCase();
 }
 
@@ -220,7 +222,7 @@ function performCleanup() {
         if (!title) return;
         CLEANPLAATS.settings.blacklistedTerms.forEach(term => {
             if (title.includes(term.toLowerCase())) {
-                const listingEl = link.closest('.hz-StructuredListing') || link;
+                const listingEl = link.closest(CLEANPLAATS_LISTING_SELECTOR) || link;
                 if (hideElement(listingEl)) userBlockedCount++;
             }
         });
@@ -297,7 +299,9 @@ var CLEANPLAATS_PRIORITY_BADGE_SELECTOR = [
     '.hz-Listing-priority-new',
     '[class*="hz-Listing-priority-new"]',
     // The photo grid ("Foto's").
-    '.hz-StructuredListing .hz-priority-product'
+    '.hz-StructuredListing .hz-priority-product',
+    // Both car views.
+    '[class*="ViewContentCars_priority__"]'
 ].join(', ');
 
 // The badge each site prints on a paid placement, per priorityProduct in the
@@ -395,7 +399,7 @@ function removePromotedListings() {
     // no "Bezoek website" link at all, so the selectors above miss them entirely —
     // on a padded search that is the difference between hiding 5 of 35 listings
     // and hiding all 35.
-    document.querySelectorAll('.hz-Listing').forEach(listing => {
+    document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR).forEach(listing => {
         try {
             if (listing.hasAttribute('data-cleanplaats-hidden') || !isAdmarktListing(listing)) {
                 return;
@@ -466,27 +470,27 @@ function removeOpvalStickerListings() {
     });
 
     // The photo grid shows a sticker as a plain badge, one class for any text.
-    count += hideGalleryCardsWhere(facts => facts.sticker);
+    count += hideCardsByFacts(facts => facts.sticker);
 
     CLEANPLAATS.stats.opvalStickersRemoved += count;
 }
 
 function removeReservedListings() {
-    let count = findAndHideListings('.hz-Listing-price, [class*="ListingPrice_hz-Listing-price"], .hz-StructuredListing-price', [
+    let count = findAndHideListings('.hz-Listing-price, [class*="ListingPrice_hz-Listing-price"], .hz-StructuredListing-price, [class*="ViewContentCars_price"]', [
         'gereserveerd',
         'réservé'
     ]);
-    count += hideGalleryCardsWhere(facts => facts.reserved);
+    count += hideCardsByFacts(facts => facts.reserved);
     CLEANPLAATS.stats.reservedRemoved += count;
 }
 
-// For the filters a photo-grid tile gives nothing to go on, see
+// For the filters a photo-grid tile or a car gives nothing to go on, see
 // getListingFacts(). A card whose listing is not known yet stays up: the search
 // response that describes it schedules another pass when it comes in.
-function hideGalleryCardsWhere(test) {
+function hideCardsByFacts(test) {
     let count = 0;
 
-    getGalleryCards().forEach(card => {
+    getCardsMatchedByFacts().forEach(card => {
         if (card.hasAttribute('data-cleanplaats-hidden')) return;
 
         const facts = getListingFacts(card);
@@ -739,7 +743,7 @@ function findAndHideListings(selector, textContent) {
         document.querySelectorAll(selector).forEach(el => {
             const elementText = el.textContent?.trim().toLowerCase();
             if (elementText && expectedTexts.includes(elementText)) {
-                const listing = el.closest('.hz-Listing, .hz-StructuredListing');
+                const listing = el.closest(CLEANPLAATS_LISTING_SELECTOR);
                 if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing)) {
                     count++;
                 }

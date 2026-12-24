@@ -152,10 +152,8 @@ function setupObservers() {
                         }
 
                         if (
-                            node.classList?.contains('hz-Listing') ||
-                            node.classList?.contains('hz-StructuredListing') ||
-                            node.querySelector?.('.hz-Listing') ||
-                            node.querySelector?.('.hz-StructuredListing') ||
+                            node.matches?.(CLEANPLAATS_LISTING_SELECTOR) ||
+                            node.querySelector?.(CLEANPLAATS_LISTING_SELECTOR) ||
                             node.classList?.contains('MpCard-mpCardBanner') ||
                             node.querySelector?.('.MpCard-mpCardBanner, img[alt="Marktplaats Marketing Banner"]') ||
                             node.classList?.contains('SimilarAdsList-related-ads-section') ||
