@@ -244,16 +244,10 @@ function loadSettings() {
 
                 if (storedSettings) {
                     const settings = JSON.parse(storedSettings);
+                    // Dark mode included. The copy in localStorage is only there
+                    // for theme-init.js, and each site has its own: read back
+                    // here, a visit to 2dehands undid what was set on Marktplaats.
                     Object.assign(CLEANPLAATS.settings, settings);
-                }
-
-                try {
-                    const storedDarkMode = window.localStorage.getItem(CLEANPLAATS_THEME_STORAGE_KEY);
-                    if (storedDarkMode === 'true' || storedDarkMode === 'false') {
-                        CLEANPLAATS.settings.darkMode = storedDarkMode === 'true';
-                    }
-                } catch (error) {
-                    console.warn('Cleanplaats: Failed to read dark mode from localStorage', error);
                 }
 
                 if (storedPanelState) {

@@ -3143,7 +3143,8 @@ function watchForAlertsPremium() {
         if (!manual && document.visibilityState !== 'visible') return Promise.resolve(false);
         return alertsApiFetch('/api/me').then(me => {
             cleanplaatsAlertsRuntime.me = me;
-            if (me.tier !== 'premium') return false;
+            // Someone buying during a trial is premium already.
+            if (me.tier !== 'premium' || me.subscription?.trial) return false;
             stop();
             showBubbleNotification(ALERTS_TEXT.checkoutDoneToast);
             loadAlertsDashboard();
@@ -5654,6 +5655,11 @@ function wireAlertFilterControls(body) {
                 body: JSON.stringify({ filters })
             }).then(() => {
                 checkbox.disabled = false;
+                // Every re-render of the list draws from this copy. Left stale it
+                // shows the old ticks, and the next click saves those again.
+                const cached = (cleanplaatsAlertsRuntime.cachedAlerts || [])
+                    .find(alert => String(alert.id) === String(alertId));
+                if (cached) cached.filters_json = JSON.stringify(filters);
             }).catch(error => {
                 checkbox.disabled = false;
                 checkbox.checked = !checkbox.checked;

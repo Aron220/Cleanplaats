@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+function load(files, globals = {}) {
+    const window = { addEventListener() {}, removeEventListener() {}, location: new URL('https://www.marktplaats.nl/') };
+    const context = vm.createContext({
+        URL, URLSearchParams, console, setTimeout, clearTimeout, setInterval() {}, clearInterval() {},
+        window, location: window.location, navigator: { userAgent: '' }, chrome: { runtime: {} },
+        document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelectorAll: () => [], visibilityState: 'visible' },
+        ...globals
+    });
+    for (const file of files) {
+        vm.runInContext(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), context, { filename: file });
+    }
+    return context;
+}
+
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('a trial user who comes back without paying is not told Premium was bought', async () => {
+    const content = load(['content/shared.js', 'content/alerts.js']);
+    content.document.getElementById = () => ({});
+    const toasts = [];
+    content.showBubbleNotification = message => toasts.push(message);
+    content.loadAlertsDashboard = () => {};
+    content.alertsApiFetch = async () => content.me;
+    const watch = content.watchForAlertsPremium();
+
+    content.me = { tier: 'premium', subscription: { trial: true, granted: true } };
+    assert.equal(await watch.check(true), false);
+    assert.equal(toasts.length, 0);
+
+    content.me = { tier: 'premium', subscription: { trial: false, granted: false } };
+    assert.equal(await watch.check(true), true);
+    assert.equal(toasts.length, 1);
+});
+
+test('a saved ad-type filter survives re-rendering the list', async () => {
+    const content = load(['content/shared.js', 'content/alerts.js']);
+    const keys = plain(content.ALERT_FILTER_DEFS.map(def => def.key));
+    const alert = { id: 7, filters_json: JSON.stringify(Object.fromEntries(keys.map(key => [key, false]))) };
+    content.cleanplaatsAlertsRuntime.cachedAlerts = [alert];
+    content.alertsApiFetch = async () => ({ ok: true });
+
+    const block = { querySelector: () => null, querySelectorAll: () => boxes };
+    const boxes = keys.map(key => ({
+        checked: true, dataset: { alertId: '7', filterKey: key }, closest: () => block,
+        addEventListener(_, handler) { this.change = handler; }
+    }));
+    content.wireAlertFilterControls({ querySelectorAll: selector => (selector.includes('checkbox') ? boxes : []) });
+
+    boxes[0].checked = false;
+    boxes[0].change();
+    await new Promise(resolve => setTimeout(resolve));
+
+    assert.equal(content.parseAlertFilters(alert)[keys[0]], true);
+});
+
+test('opening another site does not bring back its old dark mode', async () => {
+    const saved = { darkMode: true };
+    const content = load(['content/shared.js', 'content/storage.js'], {
+        chrome: { runtime: {}, storage: { local: { get: (_, done) => done({ cleanplaatsSettings: JSON.stringify(saved) }) } } }
+    });
+    // 2dehands was last visited in light mode; dark was switched on on Marktplaats since.
+    content.window.localStorage = { getItem: () => 'false', setItem() {} };
+    Object.assign(content, { isSearchResultsPage: () => true, setListingBidsFromStorage() {} });
+
+    await content.loadSettings();
+
+    assert.equal(content.CLEANPLAATS.settings.darkMode, true);
+});
+
+for (const resultsPerPage of [30, 50, 100]) {
+    test('all ads of a blocked seller are found at ' + resultsPerPage + ' results per page', async () => {
+        const content = load(['content/shared.js', 'content/feed-sellers.js']);
+        content.CLEANPLAATS.settings.resultsPerPage = resultsPerPage;
+        const total = 230;
+        content.fetch = async url => {
+            const params = new URL(url, 'https://www.marktplaats.nl').searchParams;
+            // The background's rule rewrites the limit of every search request, ours included.
+            const limit = resultsPerPage === 30 ? Number(params.get('limit')) : resultsPerPage;
+            const offset = Math.floor(Number(params.get('offset')) / limit) * limit;
+            const listings = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
+                itemId: 'm' + (offset + i + 1), sellerInformation: { sellerId: 5, sellerName: 'Shop' }
+            }));
+            return { ok: true, status: 200, json: async () => ({ listings, totalResultCount: total }) };
+        };
+
+        const { sellerAds } = content.CLEANPLAATS.runtime;
+        await content.fetchSellerAds(['5'], true);
+        for (let i = 0; i < 20 && sellerAds.chains['5'] && !sellerAds.chains['5'].done; i++) await content.fetchDeeperSellerAds('5');
+
+        assert.equal(Object.keys(sellerAds.ads).length, total);
+    });
+}

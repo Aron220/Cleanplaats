@@ -66,7 +66,14 @@
 // The search endpoint answers a 500 for more sellers than this in one request,
 // and a 400 for more results than this on one page.
 var CLEANPLAATS_SELLER_ADS_BATCH_SIZE = 20;
-var CLEANPLAATS_SELLER_ADS_PAGE_SIZE = 100;
+
+// A hundred results a page, or fifty: with "Resultaten per pagina" on 50 the
+// background rewrites the limit of every search request, ours included (see
+// updateApiRequestRules()). Counting on a hundred then takes half of a seller's
+// ads for all of them.
+function getSellerAdsPageSize() {
+    return Number(CLEANPLAATS.settings.resultsPerPage) === 50 ? 50 : 100;
+}
 
 // How often the two kinds of request above run. Both are only checked while
 // the feed is on screen and changing, so a homepage left alone costs nothing.
@@ -553,7 +560,7 @@ function planFullChecks(sellerIds) {
 
     sellerIds.filter(isKnown).sort((a, b) => sizes[b] - sizes[a]).forEach(id => {
         const group = groups.find(g => g.ids.length < CLEANPLAATS_SELLER_ADS_BATCH_SIZE
-            && g.size + sizes[id] <= CLEANPLAATS_SELLER_ADS_PAGE_SIZE);
+            && g.size + sizes[id] <= getSellerAdsPageSize());
 
         if (group) {
             group.ids.push(id);
@@ -617,7 +624,7 @@ async function runQuickLooks() {
 // over on the sellers it follows further back, see updateSellerChains().
 async function fetchSellerAds(sellerIds, full) {
     const params = new URLSearchParams({
-        limit: String(CLEANPLAATS_SELLER_ADS_PAGE_SIZE),
+        limit: String(getSellerAdsPageSize()),
         offset: '0',
         // Newest first, because that is what the feed leans towards.
         sortBy: 'SORT_INDEX',
@@ -631,7 +638,7 @@ async function fetchSellerAds(sellerIds, full) {
     const adsOfSeller = groupSellerAds(listings, sellerIds);
 
     // A seller on their own gets their hundred newest, however many they have.
-    const complete = sellerIds.length === 1 || total <= CLEANPLAATS_SELLER_ADS_PAGE_SIZE;
+    const complete = sellerIds.length === 1 || total <= getSellerAdsPageSize();
     const followed = updateSellerChains(adsOfSeller, sellerIds.length === 1 ? total : 0, full);
 
     // A complete answer replaces what was known, so ads that left the site drop
@@ -669,7 +676,7 @@ async function fetchSellerAds(sellerIds, full) {
     }
 
     // More than their share of the page, or else whoever took the most of it.
-    const fairShare = CLEANPLAATS_SELLER_ADS_PAGE_SIZE / sellerIds.length;
+    const fairShare = getSellerAdsPageSize() / sellerIds.length;
     const byCount = [...adsPerSeller].sort((a, b) => b[1] - a[1]);
     const busy = byCount.filter(([, count]) => count > fairShare).map(([sellerId]) => sellerId);
     return busy.length ? busy : [byCount[0][0]];
@@ -772,7 +779,7 @@ function updateSellerChains(adsOfSeller, ownTotal, full) {
 // as left, which over the minutes between two pages is next to nothing.
 async function fetchDeeperSellerAds(sellerId) {
     const chain = CLEANPLAATS.runtime.sellerAds.chains[sellerId];
-    const pageSize = CLEANPLAATS_SELLER_ADS_PAGE_SIZE;
+    const pageSize = getSellerAdsPageSize();
     const offset = Math.floor(chain.next / pageSize) * pageSize;
 
     if (offset + pageSize > CLEANPLAATS_SELLER_ADS_MAX_DEPTH) {
