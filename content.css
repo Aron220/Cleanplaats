@@ -2884,6 +2884,10 @@
     margin-top: 12px;
   }
 
+  .cleanplaats-alerts-promo-invite .cleanplaats-alerts-promo-text {
+    margin: 0;
+  }
+
   .cleanplaats-alerts-promo-start {
     flex: 1 1 auto;
     padding: 9px 12px;
@@ -6076,6 +6080,41 @@
     align-items: center;
     flex: none;
     gap: 4px;
+  }
+
+  .cleanplaats-alerts-channel-sub-wrap {
+    white-space: normal;
+  }
+
+  /* E-mail in one search's settings: on for the account, so nothing to switch. */
+  .cleanplaats-alerts-channel-fixed {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #2e9e5b;
+  }
+
+  /* Where the two buttons do not fit next to the text they go below it. */
+  .cleanplaats-alerts-notice,
+  .cleanplaats-alerts-setup-step { flex-wrap: wrap; }
+  .cleanplaats-alerts-notice-copy,
+  .cleanplaats-alerts-setup-copy { flex: 1 1 220px; }
+
+  /* E-mail and Telegram next to each other, where neither is on yet. */
+  .cleanplaats-alerts-channel-buttons {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  @media (max-width: 520px) {
+    .cleanplaats-alerts-channel-buttons,
+    .cleanplaats-alerts-setup-action:has(.cleanplaats-alerts-channel-buttons) { width: 100%; }
+    .cleanplaats-alerts-channel-buttons > button { flex: 1 1 130px; width: auto; }
   }
 
   /* --- Contact --- */

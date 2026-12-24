@@ -153,7 +153,7 @@ var cleanplaatsAlertsRuntime = {
  */
 var ALERTS_TEXT_NL = {
     modalTitle: 'Zoekopdrachten',
-    tagline: 'Krijg nieuwe advertenties direct in je Telegram, ook als je browser dicht is.',
+    tagline: 'Krijg nieuwe advertenties direct per e-mail of in Telegram, ook als je browser dicht is.',
     intro: 'Krijg een melding zodra er een nieuwe advertentie verschijnt die aan je zoekopdracht voldoet, ook als je browser dicht is. Je Cleanplaats-filters worden automatisch toegepast.',
 
     // Login: what it does first, the e-mail field second. Asking for an address
@@ -162,7 +162,7 @@ var ALERTS_TEXT_NL = {
     loginIntro: `Cleanplaats blijft op ${CLEANPLAATS_ALERTS_SITE_NAME} zoeken zodra jij weg bent, en stuurt je een bericht als er iets nieuws verschijnt.`,
     loginBullets: [
         { icon: 'zap', text: 'Bericht binnen enkele minuten nadat een advertentie geplaatst is' },
-        { icon: 'send', text: 'Via Telegram, dus ook als je browser dicht is' },
+        { icon: 'send', text: 'Per e-mail of Telegram, dus ook als je browser dicht is' },
         { icon: 'filter', text: 'Je Cleanplaats-filters en blokkades tellen gewoon mee' }
     ],
     // Zoekopdrachten went live with this release, so the screen that asks for
@@ -175,7 +175,7 @@ var ALERTS_TEXT_NL = {
 
     loginFormTitle: 'Maak een account of log in',
     loginFormHint: 'Gratis, en zonder wachtwoord: je krijgt een inlogcode per e-mail.',
-    loginPrivacy: 'We gebruiken je e-mailadres om je in te laten loggen en je zoekopdrachten aan te koppelen, verder niets.',
+    loginPrivacy: 'We gebruiken je e-mailadres om je in te laten loggen en je zoekopdrachten aan te koppelen. Meldingen sturen we er alleen heen als je dat aanzet.',
     loginPrivacyLink: 'Privacybeleid',
     loginTermsLink: 'Voorwaarden',
 
@@ -284,6 +284,16 @@ var ALERTS_TEXT_NL = {
     extendedToast: 'Zoekopdracht verlengd.',
     reactivatedToast: 'Zoekopdracht gereactiveerd.',
     channelTelegram: 'Telegram',
+    channelEmail: 'E-mail',
+    channelOn: 'Aan',
+    channelOff: 'Uit',
+    emailOnButton: 'Zet e-mail aan',
+    emailOnToast: email => `Je krijgt meldingen op ${email}.`,
+    emailOffToast: 'Meldingen per e-mail staan uit.',
+    emailOffTitle: 'Meldingen per e-mail uitzetten?',
+    emailOffBody: 'We kunnen je dan niet meer bereiken. Je zoekopdrachten stoppen tot je e-mail weer aanzet of Telegram koppelt.',
+    emailOffConfirm: 'Uitzetten',
+    emailSuppressedHint: 'We kunnen dit adres niet bereiken. Mail info@cleanplaats.com, dan zetten we het weer open.',
     matchesTitle: 'Nieuw gevonden',
     matchesEmpty: 'Nog niets binnengekomen. Zodra er een nieuwe advertentie verschijnt die aan een van je zoekopdrachten voldoet, zie je die hier.',
     newBadge: 'NIEUW',
@@ -295,21 +305,21 @@ var ALERTS_TEXT_NL = {
     telegramLinked: 'Gekoppeld',
     telegramNotLinked: 'Nog niet gekoppeld',
     telegramLockedHint: 'Koppel eerst Telegram om hier meldingen via Telegram te krijgen. Klik om te koppelen.',
-    // Telegram is the only delivery channel, so an unlinked account gets
-    // nothing pushed to it — say that plainly instead of letting people wait.
+    // Without e-mail or Telegram nothing is pushed to an account: say that
+    // plainly instead of letting people wait.
     // It is not a soft limitation either: after the grace window the poller
     // stops checking the search altogether, so the copy names that too.
     telegramRequiredTitle: 'Je ontvangt nog geen meldingen',
-    telegramRequiredBody: hours => 'Meldingen gaan via Telegram. Zonder koppeling controleren we een nieuwe zoekopdracht nog ' +
+    telegramRequiredBody: hours => 'Zet e-mail aan of koppel Telegram. Zonder een van beide controleren we een nieuwe zoekopdracht nog ' +
         `${hours} uur en daarna stopt hij. Wat we in die tijd vinden, zie je gewoon in dit paneel.`,
     telegramRequiredButton: 'Telegram koppelen',
     // The second line of a row's validity column while nothing is linked. It is
     // the deadline that bites first: the search may be valid for another two
     // weeks, but without a channel the checks stop long before that.
     unlinkedStops: h => (h <= 1
-        ? 'Stopt binnen een uur zonder Telegram'
-        : `Stopt over ${h} uur zonder Telegram`),
-    unlinkedStopped: 'Gestopt tot je Telegram koppelt',
+        ? 'Stopt binnen een uur, je meldingen staan uit'
+        : `Stopt over ${h} uur, je meldingen staan uit`),
+    unlinkedStopped: 'Gestopt tot je meldingen aanzet',
     // Turning the channel off is the same thing as pausing while Telegram is
     // the only way we reach anyone, so say so before doing both.
     telegramOffPauseTitle: 'Zoekopdracht gaat op pauze',
@@ -476,7 +486,7 @@ var ALERTS_TEXT_NL = {
     // change what you do next does not belong here.
     stripRunning: n => `${n} ${n === 1 ? 'zoekopdracht loopt' : 'zoekopdrachten lopen'}`,
     stripIdle: 'Er loopt nu geen zoekopdracht, dus er komt niets binnen.',
-    stripUnlinked: 'Telegram is niet gekoppeld, dus er wordt niets naar je verstuurd.',
+    stripUnlinked: 'Je meldingen staan uit, dus er wordt niets naar je verstuurd.',
     stripFailing: `We kunnen ${CLEANPLAATS_ALERTS_SITE_NAME} even niet bereiken. Zodra dat weer lukt, gaat het zoeken door.`,
 
     // Table headers on the Zoekopdrachten view.
@@ -503,19 +513,19 @@ var ALERTS_TEXT_NL = {
     setupAlertTitle: 'Zet je eerste zoekopdracht aan',
     setupAlertBody: `Vul hieronder een zoekterm in, of kies alleen een categorie, en zet er een prijs en afstand bij. Zoek je eerst op ${CLEANPLAATS_ALERTS_SITE_NAME}, dan staan die filters al klaar.`,
     setupAlertBodyDone: n => `Je hebt ${n} ${n === 1 ? 'zoekopdracht' : 'zoekopdrachten'} lopen.`,
-    setupTelegramTitle: 'Koppel Telegram',
+    setupTelegramTitle: 'Kies hoe je meldingen krijgt',
     // Says what actually happens: without a linked chat the server stops
     // checking the search after a day. Promising a next check we do not make
     // would be the one thing worse than the warning itself.
-    setupTelegramBody: hours => `Telegram is de manier waarop we je bereiken. Zonder koppeling stopt de controle na ${hours} uur.`,
-    setupTelegramBodyDone: 'Gekoppeld. Meldingen komen binnen in je Telegram-chat.',
-    setupTelegramAction: 'Koppelen',
+    setupTelegramBody: hours => `Per e-mail of via Telegram. Zonder een van beide stopt de controle na ${hours} uur.`,
+    setupTelegramBodyDone: 'Klaar. Nieuwe advertenties komen vanzelf naar je toe.',
 
     // Account view
     accountTitle: 'Mijn account',
     accountOpen: 'Mijn account',
     accountEmailLabel: 'E-mailadres',
     accountTelegramLabel: 'Telegram',
+    accountEmailAlertsLabel: 'Meldingen per e-mail',
     accountSinceLabel: 'Lid sinds',
     accountPricingLink: 'Bekijk wat er in elk abonnement zit',
     backToAlerts: 'Terug',
@@ -569,7 +579,7 @@ var ALERTS_TEXT_NL = {
     pricingFeatureAlertsMore: (n, freeN) => `${n} zoekopdrachten tegelijk in plaats van ${freeN}`,
     pricingFeatureValidity: d => `${d} dagen geldig per zoekopdracht`,
     pricingFeatureValidityLonger: (d, freeD) => `${d} dagen geldig in plaats van ${freeD}`,
-    pricingFeatureTelegram: 'Meldingen via Telegram',
+    pricingFeatureTelegram: 'Meldingen per e-mail en via Telegram',
     pricingFeatureNoAds: 'Betaalde advertenties weg, ook in je meldingen',
     pricingFeatureFilters: 'Je Cleanplaats-filters werken door in je meldingen',
     pricingFeatureBlocklist: 'Geblokkeerde verkopers en woorden tellen mee',
@@ -595,14 +605,14 @@ var ALERTS_TEXT_NL = {
  */
 var ALERTS_TEXT_FR = {
     modalTitle: 'Recherches',
-    tagline: 'Recevez les nouvelles annonces directement dans Telegram, même navigateur fermé.',
+    tagline: 'Recevez les nouvelles annonces directement par e-mail ou dans Telegram, même navigateur fermé.',
     intro: 'Recevez une notification dès qu’une nouvelle annonce correspond à votre recherche, même navigateur fermé. Vos filtres Cleanplaats sont appliqués automatiquement.',
 
     loginTitle: 'Continuez à chercher pendant que vous faites autre chose',
     loginIntro: `Cleanplaats continue à chercher sur ${CLEANPLAATS_ALERTS_SITE_NAME} une fois que vous êtes parti, et vous prévient dès que quelque chose de nouveau apparaît.`,
     loginBullets: [
         { icon: 'zap', text: 'Un message quelques minutes après la mise en ligne d’une annonce' },
-        { icon: 'send', text: 'Via Telegram, donc même navigateur fermé' },
+        { icon: 'send', text: 'Par e-mail ou Telegram, donc même navigateur fermé' },
         { icon: 'filter', text: 'Vos filtres et blocages Cleanplaats comptent aussi' }
     ],
     loginNewTitle: 'Tout juste lancé',
@@ -611,7 +621,7 @@ var ALERTS_TEXT_FR = {
 
     loginFormTitle: 'Créez un compte ou connectez-vous',
     loginFormHint: 'Gratuit, et sans mot de passe : vous recevez un code de connexion par e-mail.',
-    loginPrivacy: 'Nous utilisons votre adresse e-mail pour vous connecter et y rattacher vos recherches, rien de plus.',
+    loginPrivacy: 'Nous utilisons votre adresse e-mail pour vous connecter et y rattacher vos recherches. Nous n’y envoyons des notifications que si vous l’activez.',
     loginPrivacyLink: 'Politique de confidentialité',
     loginTermsLink: 'Conditions',
 
@@ -711,6 +721,16 @@ var ALERTS_TEXT_FR = {
     extendedToast: 'Recherche prolongée.',
     reactivatedToast: 'Recherche réactivée.',
     channelTelegram: 'Telegram',
+    channelEmail: 'E-mail',
+    channelOn: 'Activé',
+    channelOff: 'Coupé',
+    emailOnButton: 'Activer l’e-mail',
+    emailOnToast: email => `Vous recevrez vos notifications sur ${email}.`,
+    emailOffToast: 'Les notifications par e-mail sont coupées.',
+    emailOffTitle: 'Couper les notifications par e-mail ?',
+    emailOffBody: 'Nous ne pourrons plus vous joindre. Vos recherches s’arrêtent jusqu’à ce que vous réactiviez l’e-mail ou liiez Telegram.',
+    emailOffConfirm: 'Couper',
+    emailSuppressedHint: 'Cette adresse est injoignable. Écrivez à info@cleanplaats.com et nous la rouvrirons.',
     matchesTitle: 'Nouveautés trouvées',
     matchesEmpty: 'Rien n’est encore arrivé. Dès qu’une nouvelle annonce correspond à une de vos recherches, elle apparaît ici.',
     newBadge: 'NOUVEAU',
@@ -721,13 +741,13 @@ var ALERTS_TEXT_FR = {
     telegramNotLinked: 'Pas encore lié',
     telegramLockedHint: 'Liez d’abord Telegram pour recevoir les notifications par ce canal. Cliquez pour lier.',
     telegramRequiredTitle: 'Vous ne recevez pas encore de notifications',
-    telegramRequiredBody: hours => 'Les notifications passent par Telegram. Sans liaison, nous vérifions une nouvelle recherche ' +
+    telegramRequiredBody: hours => 'Activez l’e-mail ou liez Telegram. Sans l’un des deux, nous vérifions une nouvelle recherche ' +
         `encore ${hours} heures, puis elle s’arrête. Ce que nous trouvons entre-temps reste visible dans ce panneau.`,
     telegramRequiredButton: 'Lier Telegram',
     unlinkedStops: h => (h <= 1
-        ? 'S’arrête dans une heure sans Telegram'
-        : `S’arrête dans ${h} heures sans Telegram`),
-    unlinkedStopped: 'Arrêtée jusqu’à ce que vous liiez Telegram',
+        ? 'S’arrête dans une heure, vos notifications sont coupées'
+        : `S’arrête dans ${h} heures, vos notifications sont coupées`),
+    unlinkedStopped: 'Arrêtée jusqu’à ce que vous activiez les notifications',
     telegramOffPauseTitle: 'La recherche passe en pause',
     telegramOffPauseBody: 'Telegram est le seul moyen que nous ayons de vous joindre. Si vous le coupez, nous mettons aussi cette recherche en pause, pour ne pas continuer à chercher quelque chose dont vous n’entendrez jamais parler.',
     telegramOffPauseConfirm: 'Couper et mettre en pause',
@@ -877,7 +897,7 @@ var ALERTS_TEXT_FR = {
 
     stripRunning: n => `${n} recherche${n === 1 ? '' : 's'} en cours`,
     stripIdle: 'Aucune recherche ne tourne, donc rien n’arrivera.',
-    stripUnlinked: 'Telegram n’est pas lié, donc rien ne vous est envoyé.',
+    stripUnlinked: 'Vos notifications sont coupées, donc rien ne vous est envoyé.',
     stripFailing: `Nous n’arrivons pas à joindre ${CLEANPLAATS_ALERTS_SITE_NAME} pour le moment. Dès que ça remarche, la recherche reprend.`,
 
     tableName: 'Recherche',
@@ -898,15 +918,15 @@ var ALERTS_TEXT_FR = {
     setupAlertTitle: 'Activez votre première recherche',
     setupAlertBody: `Saisissez un terme ci-dessous, ou choisissez seulement une catégorie, et ajoutez-y un prix et une distance. Si vous cherchez d’abord sur ${CLEANPLAATS_ALERTS_SITE_NAME}, ces filtres sont déjà prêts.`,
     setupAlertBodyDone: n => `Vous avez ${n} recherche${n === 1 ? '' : 's'} en cours.`,
-    setupTelegramTitle: 'Liez Telegram',
-    setupTelegramBody: hours => `Telegram est la façon dont nous vous joignons. Sans liaison, la vérification s’arrête après ${hours} heures.`,
-    setupTelegramBodyDone: 'Lié. Les notifications arrivent dans votre chat Telegram.',
-    setupTelegramAction: 'Lier',
+    setupTelegramTitle: 'Choisissez comment recevoir vos notifications',
+    setupTelegramBody: hours => `Par e-mail ou via Telegram. Sans l’un des deux, la vérification s’arrête après ${hours} heures.`,
+    setupTelegramBodyDone: 'C’est prêt. Les nouvelles annonces viennent à vous.',
 
     accountTitle: 'Mon compte',
     accountOpen: 'Mon compte',
     accountEmailLabel: 'Adresse e-mail',
     accountTelegramLabel: 'Telegram',
+    accountEmailAlertsLabel: 'Notifications par e-mail',
     accountSinceLabel: 'Membre depuis',
     accountPricingLink: 'Voir ce que contient chaque formule',
     backToAlerts: 'Retour',
@@ -950,7 +970,7 @@ var ALERTS_TEXT_FR = {
     pricingFeatureAlertsMore: (n, freeN) => `${n} recherches à la fois au lieu de ${freeN}`,
     pricingFeatureValidity: d => `${d} jours de validité par recherche`,
     pricingFeatureValidityLonger: (d, freeD) => `${d} jours de validité au lieu de ${freeD}`,
-    pricingFeatureTelegram: 'Notifications via Telegram',
+    pricingFeatureTelegram: 'Notifications par e-mail et via Telegram',
     pricingFeatureNoAds: 'Plus d’annonces payantes, y compris dans vos notifications',
     pricingFeatureFilters: 'Vos filtres Cleanplaats s’appliquent à vos notifications',
     pricingFeatureBlocklist: 'Les vendeurs et termes bloqués comptent aussi',
@@ -1426,6 +1446,21 @@ function storeAlertsSummary(alerts, matches) {
             console.error('Cleanplaats: Failed to store alerts summary', error);
         });
     }
+}
+
+/**
+ * The account behind the small panel's invitation to turn on e-mail, or null
+ * when there is nobody to invite. `done` says it never needs asking again.
+ */
+function fetchAlertsEmailInvitee() {
+    return initAlertsRuntime().then(() => {
+        if (!cleanplaatsAlertsRuntime.token) return null;
+        return alertsApiFetch('/api/me').then(me => {
+            cleanplaatsAlertsRuntime.me = me;
+            if (alertsReachable(me)) return { done: true };
+            return alertsEmailOffered(me) ? { email: me.email } : null;
+        });
+    });
 }
 
 /**
@@ -2476,6 +2511,7 @@ function renderAlertsAccountView() {
     const rows = [
         [ALERTS_TEXT.accountEmailLabel, escapeHtmlText(me.email)],
         [ALERTS_TEXT.accountTelegramLabel, me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked],
+        ...(me.emailAvailable ? [[ALERTS_TEXT.accountEmailAlertsLabel, me.emailAlerts ? ALERTS_TEXT.channelOn : ALERTS_TEXT.channelOff]] : []),
         [ALERTS_TEXT.accountSinceLabel, formatAlertsMemberSince(me.createdAt)]
     ];
 
@@ -3033,7 +3069,7 @@ function wireAlertsBillingButtons(root, rerender) {
         button.onclick = () => startAlertsTrial(button);
     });
     root.querySelectorAll('[data-billing="trial-link"]').forEach(button => {
-        button.onclick = openAlertsTelegramView;
+        button.onclick = () => renderTelegramConnect(cleanplaatsAlertsRuntime.me);
     });
 }
 
@@ -3351,14 +3387,43 @@ function alertsUnlinkedGraceHours(me) {
     return Number.isFinite(hours) && hours > 0 ? Math.round(hours) : 24;
 }
 
+/** Does this account hear about a find at all, by e-mail or on Telegram? */
+function alertsReachable(me) {
+    return Boolean(me && (me.telegramLinked || (me.emailAlerts && !me.emailSuppressed)));
+}
+
+/** Can e-mail be turned on? Not with a server that has it off, or for a mailbox that bounced. */
+function alertsEmailOffered(me) {
+    return Boolean(me && me.emailAvailable && !me.emailAlerts && !me.emailSuppressed);
+}
+
+/** The two ways out of silence, the one-tap one first. */
+function buildAlertsChannelButtonsHtml(me) {
+    const offered = alertsEmailOffered(me);
+    return `${offered ? `<button type="button" class="cleanplaats-alerts-primary-btn" data-email-on>${ALERTS_TEXT.emailOnButton}</button>` : ''}
+        <button type="button" class="cleanplaats-alerts-${offered ? 'secondary' : 'primary'}-btn" data-telegram-connect>${ALERTS_TEXT.telegramRequiredButton}</button>`;
+}
+
+/** Turn finds by e-mail on or off for the whole account. */
+function setAlertsEmail(on) {
+    return alertsApiFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ emailAlerts: on }) }).then(() => {
+        const me = cleanplaatsAlertsRuntime.me;
+        if (me) {
+            me.emailAlerts = on;
+            me.telegramOnlyChannel = !on;
+        }
+        return me;
+    });
+}
+
 /**
- * What the checks are actually doing while no Telegram is linked. Without this
+ * What the checks are actually doing while an account has no channel. Without this
  * the panel keeps counting down to a next check that the server will never
  * run: the alert says "Actief" and nothing behind it moves. Returns null once
- * Telegram is linked, since then nothing is being held back.
+ * there is one, since then nothing is being held back.
  */
 function alertUnlinkedCheckState(alert, me) {
-    if (!me || me.telegramLinked) return null;
+    if (!me || alertsReachable(me)) return null;
     const graceMs = alertsUnlinkedGraceHours(me) * 60 * 60 * 1000;
     const endsAt = (alert.created_at || 0) + graceMs;
     const msLeft = endsAt - Date.now();
@@ -3461,7 +3526,7 @@ function alertMetaHtml(alert, me) {
  * isn't belongs there too.
  */
 function buildAlertsUnlinkedNoticeHtml(me, alerts) {
-    if (!me || me.telegramLinked || alerts.length === 0) return '';
+    if (!me || alertsReachable(me) || alerts.length === 0) return '';
     return `
         <div class="cleanplaats-alerts-notice">
             <span class="cleanplaats-alerts-notice-icon">${alertIcon('send', 16)}</span>
@@ -3469,7 +3534,7 @@ function buildAlertsUnlinkedNoticeHtml(me, alerts) {
                 <span class="cleanplaats-alerts-notice-title">${ALERTS_TEXT.telegramRequiredTitle}</span>
                 <span class="cleanplaats-alerts-notice-body">${ALERTS_TEXT.telegramRequiredBody(alertsUnlinkedGraceHours(me))}</span>
             </span>
-            <button type="button" class="cleanplaats-alerts-primary-btn" id="cleanplaats-alerts-notice-link">${ALERTS_TEXT.telegramRequiredButton}</button>
+            <span class="cleanplaats-alerts-channel-buttons">${buildAlertsChannelButtonsHtml(me)}</span>
         </div>
     `;
 }
@@ -3527,9 +3592,9 @@ function buildAlertsStatusStripHtml(me, alerts) {
         </div>`;
     }
 
-    // Nothing linked outranks every other status: the searches may well be
+    // No channel outranks every other status: the searches may well be
     // running, but not one of their finds is going anywhere.
-    if (!me.telegramLinked) {
+    if (!alertsReachable(me)) {
         return `<div class="cleanplaats-alerts-strip cleanplaats-alerts-strip-warn">
             ${alertIcon('send', 14)}<span>${ALERTS_TEXT.stripUnlinked}</span>
         </div>`;
@@ -3578,12 +3643,12 @@ function buildAlertsChecklistHtml(me, alerts) {
             action: hasAlert ? '' : `<button type="button" class="cleanplaats-alerts-secondary-btn" data-nav-jump="alerts">${ALERTS_TEXT.createButton}</button>`
         },
         {
-            done: Boolean(me.telegramLinked),
+            done: alertsReachable(me),
             title: ALERTS_TEXT.setupTelegramTitle,
-            body: me.telegramLinked
+            body: alertsReachable(me)
                 ? ALERTS_TEXT.setupTelegramBodyDone
                 : ALERTS_TEXT.setupTelegramBody(alertsUnlinkedGraceHours(me)),
-            action: me.telegramLinked ? '' : `<button type="button" class="cleanplaats-alerts-primary-btn" id="cleanplaats-alert-telegram-link-notice">${ALERTS_TEXT.setupTelegramAction}</button>`
+            action: alertsReachable(me) ? '' : `<span class="cleanplaats-alerts-channel-buttons">${buildAlertsChannelButtonsHtml(me)}</span>`
         }
     ];
 
@@ -4630,7 +4695,7 @@ function buildAlertsListHtml(alerts, me) {
                     <div class="cleanplaats-alerts-details">
                         <div class="cleanplaats-alerts-details-row">
                             <span class="cleanplaats-alerts-details-label">${ALERTS_TEXT.detailsChannel}</span>
-                            <span class="cleanplaats-alerts-details-controls">${telegramSwitch}</span>
+                            <span class="cleanplaats-alerts-details-controls">${me.emailAlerts ? `<span class="cleanplaats-alerts-channel-fixed">${alertIcon('mail', 14)}${ALERTS_TEXT.channelEmail}</span>` : ''}${telegramSwitch}</span>
                         </div>
                         ${editControl ? `
                         <div class="cleanplaats-alerts-details-row">
@@ -4877,7 +4942,7 @@ function renderAlertsDashboard(me, alerts, matches) {
                     `).join('')}
                     <button type="button" class="cleanplaats-alerts-nav-item" data-nav-view="telegram">
                         ${alertIcon('send', 16)}<span>${ALERTS_TEXT.navTelegram}</span>
-                        <span class="cleanplaats-alerts-nav-state ${me.telegramLinked ? 'on' : 'off'}" title="${me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked}">${me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked}</span>
+                        <span class="cleanplaats-alerts-nav-state ${alertsReachable(me) ? 'on' : 'off'}">${alertsReachable(me) ? ALERTS_TEXT.channelOn : ALERTS_TEXT.channelOff}</span>
                     </button>
                     <button type="button" class="cleanplaats-alerts-nav-item" data-nav="${ALERTS_PLAN_NAV_ITEM.id}">
                         ${alertIcon(ALERTS_PLAN_NAV_ITEM.icon, 16)}<span>${ALERTS_PLAN_NAV_ITEM.label()}</span>
@@ -4926,43 +4991,99 @@ function renderAlertsDashboard(me, alerts, matches) {
 }
 
 /**
- * Telegram from the rail: the connect flow when there is nothing linked yet,
- * the channel's own screen (test message, relink, unlink) when there is.
+ * Meldingen from the rail: both channels on one screen. A server without
+ * e-mail finds has one channel, and then an account that has nothing linked
+ * goes straight to linking it.
  */
 function openAlertsTelegramView() {
     const me = cleanplaatsAlertsRuntime.me;
     if (!me) return;
-    if (!me.telegramLinked) {
+    if (!me.telegramLinked && !me.emailAvailable) {
         renderTelegramConnect(me);
         return;
     }
     renderAlertsChannelView();
 }
 
+/** The e-mail row: a switch for the account, or why there is none. */
+function buildAlertsEmailChannelHtml(me) {
+    if (!me.emailAvailable) return '';
+    const on = Boolean(me.emailAlerts && !me.emailSuppressed);
+    return `
+        <div class="cleanplaats-alerts-channel-row">
+            <span class="cleanplaats-alerts-channel-icon ${on ? 'on' : ''}">${alertIcon('mail', 18)}</span>
+            <span class="cleanplaats-alerts-channel-info">
+                <span class="cleanplaats-alerts-channel-name">${ALERTS_TEXT.channelEmail}</span>
+                <span class="cleanplaats-alerts-channel-sub${me.emailSuppressed ? ' cleanplaats-alerts-channel-sub-wrap' : ''}">${me.emailSuppressed ? ALERTS_TEXT.emailSuppressedHint : escapeHtmlText(me.email)}</span>
+            </span>
+            ${me.emailSuppressed ? '' : `<button type="button" class="cleanplaats-alerts-switch ${on ? 'on' : ''}" id="cleanplaats-alerts-email-switch" role="switch" aria-checked="${on}" aria-label="${ALERTS_TEXT.channelEmail}">
+                <span class="cleanplaats-alerts-switch-label">${on ? ALERTS_TEXT.channelOn : ALERTS_TEXT.channelOff}</span><span class="cleanplaats-alerts-switch-track"></span>
+            </button>`}
+        </div>
+    `;
+}
+
+function wireAlertsEmailSwitch() {
+    const button = document.getElementById('cleanplaats-alerts-email-switch');
+    if (!button) return;
+    button.onclick = () => {
+        const me = cleanplaatsAlertsRuntime.me;
+        const next = !me.emailAlerts;
+        const send = () => {
+            button.disabled = true;
+            setAlertsEmail(next).then(() => {
+                showBubbleNotification(next ? ALERTS_TEXT.emailOnToast(me.email) : ALERTS_TEXT.emailOffToast);
+                renderAlertsChannelView();
+                document.getElementById('cleanplaats-alerts-email-switch')?.focus();
+            }).catch(error => {
+                button.disabled = false;
+                notifyAlertsError(error);
+            });
+        };
+        // The last channel: without it the searches stop, so say so first.
+        if (next || me.telegramLinked) {
+            send();
+            return;
+        }
+        openAlertsConfirm({
+            title: ALERTS_TEXT.emailOffTitle,
+            body: ALERTS_TEXT.emailOffBody,
+            confirmLabel: ALERTS_TEXT.emailOffConfirm,
+            danger: false,
+            onConfirm: send
+        });
+    };
+}
+
 function renderAlertsChannelView() {
+    const me = cleanplaatsAlertsRuntime.me;
     setAlertsBody(`
         ${alertsViewHeader(ALERTS_TEXT.channelsTitle)}
         <div class="cleanplaats-alerts-channel-list">
             <div class="cleanplaats-alerts-channel-row">
-                <span class="cleanplaats-alerts-channel-icon on">${alertIcon('send', 18)}</span>
+                <span class="cleanplaats-alerts-channel-icon ${me.telegramLinked ? 'on' : ''}">${alertIcon('send', 18)}</span>
                 <span class="cleanplaats-alerts-channel-info">
                     <span class="cleanplaats-alerts-channel-name">${ALERTS_TEXT.channelTelegram}</span>
-                    <span class="cleanplaats-alerts-channel-sub cleanplaats-alerts-channel-sub-on">${ALERTS_TEXT.telegramLinked}</span>
+                    <span class="cleanplaats-alerts-channel-sub ${me.telegramLinked ? 'cleanplaats-alerts-channel-sub-on' : ''}">${me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked}</span>
                 </span>
                 <span class="cleanplaats-alerts-channel-actions">
+                    ${me.telegramLinked ? `
                     <button class="cleanplaats-alerts-text-btn" id="cleanplaats-alert-telegram-relink">${ALERTS_TEXT.telegramRelink}</button>
-                    <button class="cleanplaats-alerts-text-btn cleanplaats-alerts-text-btn-danger" id="cleanplaats-alert-telegram-unlink">${ALERTS_TEXT.telegramUnlink}</button>
+                    <button class="cleanplaats-alerts-text-btn cleanplaats-alerts-text-btn-danger" id="cleanplaats-alert-telegram-unlink">${ALERTS_TEXT.telegramUnlink}</button>` : `
+                    <button type="button" class="cleanplaats-alerts-secondary-btn" id="cleanplaats-alert-telegram-relink">${ALERTS_TEXT.telegramVerifyButton}</button>`}
                 </span>
             </div>
+            ${buildAlertsEmailChannelHtml(me)}
         </div>
-        <div class="cleanplaats-alerts-test">
+        ${me.telegramLinked ? `<div class="cleanplaats-alerts-test">
             <span class="cleanplaats-alerts-test-copy">${ALERTS_TEXT.telegramTestHint}</span>
             <button type="button" class="cleanplaats-alerts-secondary-btn" id="cleanplaats-alerts-test-btn">${ALERTS_TEXT.telegramTestButton}</button>
-        </div>
+        </div>` : ''}
     `);
 
     wireAlertsBackButton();
     wireAlertsTelegramButtons();
+    wireAlertsEmailSwitch();
 }
 
 function renderAlertsMainView() {
@@ -5070,10 +5191,21 @@ function wireAlertsMainEvents(main, view) {
         });
     });
 
-    document.getElementById('cleanplaats-alert-telegram-link-notice')
-        ?.addEventListener('click', () => renderTelegramConnect(cleanplaatsAlertsRuntime.me));
-    main.querySelector('#cleanplaats-alerts-notice-link')
-        ?.addEventListener('click', () => renderTelegramConnect(cleanplaatsAlertsRuntime.me));
+    main.querySelectorAll('[data-telegram-connect]').forEach(button => {
+        button.onclick = () => renderTelegramConnect(cleanplaatsAlertsRuntime.me);
+    });
+    main.querySelectorAll('[data-email-on]').forEach(button => {
+        button.onclick = () => {
+            button.disabled = true;
+            setAlertsEmail(true).then(me => {
+                showBubbleNotification(ALERTS_TEXT.emailOnToast(me.email));
+                loadAlertsDashboard();
+            }).catch(error => {
+                button.disabled = false;
+                notifyAlertsError(error);
+            });
+        };
+    });
 
     wireAlertsBillingButtons(main);
     wireAlertsCreateBox(main);
@@ -5427,11 +5559,10 @@ function wireAlertsRowControls(main) {
             const next = button.dataset.value !== '1';
             const me = cleanplaatsAlertsRuntime.me;
 
-            // Telegram is the only channel with a switch; the e-mail one is gone
-            // while server-side e-mail notifications are off. That makes
-            // switching it off the same thing as pausing: the alert would keep
-            // costing checks against Marktplaats with nowhere to send the
-            // result. The server pauses it along with the channel, so the panel
+            // Telegram is the channel with a switch per search; e-mail is one for
+            // the whole account. Without e-mail, switching this off is the same
+            // thing as pausing: the alert would keep costing checks against
+            // Marktplaats with nowhere to send the result. The server pauses it along with the channel, so the panel
             // says that first instead of letting a second switch move by itself.
             const alsoPauses = !next && me && me.telegramOnlyChannel !== false;
             const send = () => alertsApiFetch(`/api/alerts/${alertId}`, {
@@ -5705,9 +5836,10 @@ var ALERTS_WALKTHROUGH_TEXT_NL = {
     createTitle: 'Maak je eerste melding',
     createBody: 'Je huidige zoekopdracht staat al ingevuld, mét de filters die je nu gebruikt. Pas categorie, prijs of afstand hieronder nog aan, en Cleanplaats zoekt vanaf nu voor je door.',
     createBodyPlain: 'Vul hier een zoekterm in, of kies alleen een categorie, en verfijn met prijs en afstand. Kom je vanaf een zoekresultatenpagina, dan staan die filters al ingevuld.',
-    telegramTitle: 'Koppel Telegram',
-    telegramBody: 'Je meldingen komen binnen via Telegram, ook als je browser dicht is. Zonder koppeling blijft het stil.',
+    telegramTitle: 'Kies hoe je meldingen krijgt',
+    telegramBody: 'Per e-mail of via Telegram, ook als je browser dicht is. Zolang beide uit staan blijft het stil.',
     telegramLinkedTitle: 'Zo ontvang je ze',
+    emailOnBody: 'Je meldingen komen per e-mail. Hier zet je ze uit, of koppel je Telegram erbij.',
     telegramLinkedBody: 'Telegram is gekoppeld. Zet je hem bij een zoekopdracht uit, dan pauzeert die zoekopdracht ook: er is dan niemand meer om iets naartoe te sturen.',
     matchesTitle: 'Alles komt hier binnen',
     matchesBody: 'Elke gevonden advertentie verschijnt in deze lijst, met NIEUW ernaast zolang je hem nog niet bekeken hebt.'
@@ -5723,9 +5855,10 @@ var ALERTS_WALKTHROUGH_TEXT_FR = {
     createTitle: 'Créez votre première recherche',
     createBody: 'Votre recherche actuelle est déjà remplie, avec les filtres que vous utilisez. Ajustez encore la catégorie, le prix ou la distance ci-dessous, et Cleanplaats continue à chercher pour vous.',
     createBodyPlain: 'Saisissez un terme ici, ou choisissez seulement une catégorie, et affinez avec le prix et la distance. Si vous venez d’une page de résultats, ces filtres sont déjà remplis.',
-    telegramTitle: 'Liez Telegram',
-    telegramBody: 'Vos notifications arrivent via Telegram, même navigateur fermé. Sans liaison, rien ne part.',
+    telegramTitle: 'Choisissez comment recevoir vos notifications',
+    telegramBody: 'Par e-mail ou via Telegram, même navigateur fermé. Tant que les deux sont coupés, rien ne part.',
     telegramLinkedTitle: 'Voilà comment vous les recevez',
+    emailOnBody: 'Vos notifications arrivent par e-mail. Ici, vous les coupez ou vous ajoutez Telegram.',
     telegramLinkedBody: 'Telegram est lié. Si vous le coupez pour une recherche, celle-ci passe aussi en pause : il n’y a alors plus personne à qui envoyer quoi que ce soit.',
     matchesTitle: 'Tout arrive ici',
     matchesBody: 'Chaque annonce trouvée apparaît dans cette liste, avec NOUVEAU à côté tant que vous ne l’avez pas ouverte.'
@@ -5778,11 +5911,11 @@ function maybeRunAlertsWalkthrough(me, alerts) {
         });
     }
 
-    if (me.telegramLinked) {
+    if (alertsReachable(me)) {
         steps.push({
             selector: '.cleanplaats-alerts-nav-item[data-nav-view="telegram"]',
             title: ALERTS_WALKTHROUGH_TEXT.telegramLinkedTitle,
-            body: ALERTS_WALKTHROUGH_TEXT.telegramLinkedBody
+            body: me.telegramOnlyChannel === false ? ALERTS_WALKTHROUGH_TEXT.emailOnBody : ALERTS_WALKTHROUGH_TEXT.telegramLinkedBody
         });
     } else {
         steps.push({

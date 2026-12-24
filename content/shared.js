@@ -979,6 +979,8 @@ function getPanelLocaleText() {
             alertsPromoIntroText: 'Laissez Cleanplaats chercher pour vous. Vous recevez un message dès qu’une nouvelle annonce apparaît, même navigateur fermé.',
             alertsPromoIntroStart: 'Montrez-moi comment',
             alertsPromoIntroLater: 'Plus tard',
+            alertsEmailInviteText: 'Vos notifications peuvent maintenant aussi arriver par e-mail.',
+            alertsEmailInviteOn: 'Activer',
             alertsPromoTagline: 'Le premier sur une nouvelle annonce',
             alertsPromoNoAlerts: 'Aucune recherche configurée',
             alertsPromoActiveCount: n => `${n} recherche${n === 1 ? '' : 's'} active${n === 1 ? '' : 's'}`,
@@ -1247,6 +1249,8 @@ function getPanelLocaleText() {
         alertsPromoIntroText: 'Laat Cleanplaats voor je zoeken. Je krijgt een bericht zodra er een nieuwe advertentie verschijnt, ook als je browser dicht is.',
         alertsPromoIntroStart: 'Laat me zien hoe',
         alertsPromoIntroLater: 'Later',
+        alertsEmailInviteText: 'Meldingen kunnen nu ook per e-mail.',
+        alertsEmailInviteOn: 'Zet aan',
         alertsPromoTagline: 'Als eerste bij een nieuwe advertentie',
         // One word throughout the feature: a "zoekopdracht" is the saved search
         // you switch on, a "melding" is only the message it sends.
@@ -1294,7 +1298,10 @@ var CLEANPLAATS = {
         // card can say something useful without an API call on every page load.
         alertsIntroDismissed: false,
         alertsWalkthroughDone: false,
-        alertsSummary: null
+        alertsSummary: null,
+        // The invitation to get finds by e-mail: how often it was shown, and
+        // when we last asked the server whether it applies.
+        alertsEmailInvite: { shown: 0, askedAt: 0 }
     },
 
     stats: {

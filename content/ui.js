@@ -99,6 +99,71 @@ function dismissAlertsPromoIntro() {
     });
 }
 
+var ALERTS_EMAIL_INVITE_MAX = 2;
+var ALERTS_EMAIL_INVITE_EVERY_MS = 24 * 60 * 60 * 1000;
+var alertsEmailInviteChecked = false;
+
+function storeAlertsEmailInvite(change) {
+    CLEANPLAATS.settings.alertsEmailInvite = { ...CLEANPLAATS.settings.alertsEmailInvite, ...change };
+    return saveSettings().catch(error => {
+        console.error('Cleanplaats: Failed to store the e-mail invitation', error);
+    });
+}
+
+/**
+ * Someone with an account but neither Telegram nor e-mail hears nothing from
+ * their searches. They are told that e-mail exists, twice at most and never on
+ * the same day, and only in an open panel, where it is actually seen. Anyone
+ * who never logged in costs no request: without a summary there is no account.
+ */
+function maybeInviteToAlertsEmail() {
+    const invite = CLEANPLAATS.settings.alertsEmailInvite || { shown: 0, askedAt: 0 };
+    if (alertsEmailInviteChecked || !CLEANPLAATS.settings.alertsSummary || CLEANPLAATS.panelState?.isCollapsed
+        || invite.shown >= ALERTS_EMAIL_INVITE_MAX || Date.now() - invite.askedAt < ALERTS_EMAIL_INVITE_EVERY_MS) return;
+    alertsEmailInviteChecked = true;
+
+    fetchAlertsEmailInvitee().then(invitee => {
+        const card = invitee && !invitee.done && showAlertsEmailInvite(invitee.email);
+        return storeAlertsEmailInvite({
+            askedAt: Date.now(),
+            shown: invitee?.done ? ALERTS_EMAIL_INVITE_MAX : invite.shown + (card ? 1 : 0)
+        });
+    }).catch(() => {
+        // No consent, no connection, or a session that ended: nothing to say.
+    });
+}
+
+function showAlertsEmailInvite(email) {
+    const promo = document.getElementById('cleanplaats-alerts-promo');
+    if (!promo) return false;
+    const panelText = getPanelLocaleText();
+    const invite = document.createElement('div');
+    invite.id = 'cleanplaats-alerts-email-invite';
+    invite.className = 'cleanplaats-alerts-promo cleanplaats-alerts-promo-invite';
+    invite.innerHTML = DOMPurify.sanitize(`
+        <p class="cleanplaats-alerts-promo-text">${panelText.alertsEmailInviteText}</p>
+        <div class="cleanplaats-alerts-promo-actions">
+            <button type="button" class="cleanplaats-alerts-promo-start">${panelText.alertsEmailInviteOn}</button>
+            <button type="button" class="cleanplaats-alerts-promo-later">${panelText.alertsPromoIntroLater}</button>
+        </div>`);
+    promo.after(invite);
+
+    const on = invite.querySelector('.cleanplaats-alerts-promo-start');
+    on.addEventListener('click', () => {
+        on.disabled = true;
+        setAlertsEmail(true).then(() => {
+            showBubbleNotification(ALERTS_TEXT.emailOnToast(email));
+            invite.remove();
+            return storeAlertsEmailInvite({ shown: ALERTS_EMAIL_INVITE_MAX });
+        }).catch(error => {
+            on.disabled = false;
+            notifyAlertsError(error);
+        });
+    });
+    invite.querySelector('.cleanplaats-alerts-promo-later').addEventListener('click', () => invite.remove());
+    return true;
+}
+
 function wireAlertsPromoEvents() {
     const promo = document.getElementById('cleanplaats-alerts-promo');
     if (!promo) return;
@@ -109,6 +174,7 @@ function wireAlertsPromoEvents() {
             event.preventDefault();
             showAlertsModal();
         });
+        maybeInviteToAlertsEmail();
         return;
     }
 
@@ -1017,6 +1083,7 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     }
 
     CLEANPLAATS.panelState.isCollapsed = targetCollapsed;
+    if (!targetCollapsed && document.querySelector('.cleanplaats-alerts-promo-compact')) maybeInviteToAlertsEmail();
     panel.classList.toggle('collapsed', targetCollapsed);
 
     if (!targetCollapsed) {
