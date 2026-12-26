@@ -422,6 +422,7 @@ var ALERTS_TEXT_NL = {
     planStatusGrantedUntil: date => `Je hebt Premium cadeau gekregen tot ${date}, dus je betaalt niets.`,
     planStatusTrial: date => `Je proefperiode loopt tot ${date}. Je betaalt niets, en daarna ga je vanzelf terug naar Gratis.`,
     trialButton: days => `${days} dagen gratis proberen`,
+    trialEmailButton: days => `Zet e-mail aan en probeer ${days} dagen gratis`,
     trialLinkFirst: days => `Koppel eerst Telegram om ${days} dagen gratis te proberen`,
     trialStarting: 'Starten…',
     trialFinePrint: days => `Geen betaalgegevens nodig. Na ${days} dagen ga je vanzelf terug naar Gratis, je betaalt niets.`,
@@ -841,6 +842,7 @@ var ALERTS_TEXT_FR = {
     planStatusGrantedUntil: date => `Premium vous est offert jusqu’au ${date}, vous n’avez donc rien à payer.`,
     planStatusTrial: date => `Votre essai court jusqu’au ${date}. Vous ne payez rien, et vous revenez ensuite automatiquement à la formule gratuite.`,
     trialButton: days => `Essayer gratuitement ${days} jours`,
+    trialEmailButton: days => `Activer l’e-mail et essayer gratuitement ${days} jours`,
     trialLinkFirst: days => `Liez d’abord Telegram pour essayer gratuitement ${days} jours`,
     trialStarting: 'Démarrage…',
     trialFinePrint: days => `Aucune donnée de paiement requise. Après ${days} jours, vous revenez automatiquement à la formule gratuite, sans rien payer.`,
@@ -2770,11 +2772,20 @@ function buildAlertsBuyButtonHtml(me, source, label, secondary) {
     return `<button type="button" class="${secondary ? 'cleanplaats-alerts-secondary-btn' : 'cleanplaats-alerts-primary-btn'} cleanplaats-alerts-block-btn" data-billing="checkout" data-source="${source}">${label || ALERTS_TEXT.upgradeBuyButton(me.plans.premium.priceEur)}</button>`;
 }
 
+/**
+ * The server starts a trial only for an account that its finds can reach, by
+ * e-mail or on Telegram. Without either, one click turns e-mail on as well;
+ * Telegram is only asked for where e-mail cannot be turned on.
+ */
 function buildAlertsTrialButtonHtml(me) {
-    if (!me.telegramLinked) {
-        return `<button type="button" class="cleanplaats-alerts-primary-btn cleanplaats-alerts-block-btn" data-billing="trial-link">${ALERTS_TEXT.trialLinkFirst(me.plans.premium.trialDays)}</button>`;
+    let action = 'trial';
+    let label = ALERTS_TEXT.trialButton;
+    if (!alertsReachable(me)) {
+        const offered = alertsEmailOffered(me);
+        action = offered ? 'trial-email' : 'trial-link';
+        label = offered ? ALERTS_TEXT.trialEmailButton : ALERTS_TEXT.trialLinkFirst;
     }
-    return `<button type="button" class="cleanplaats-alerts-primary-btn cleanplaats-alerts-block-btn" data-billing="trial">${ALERTS_TEXT.trialButton(me.plans.premium.trialDays)}</button>`;
+    return `<button type="button" class="cleanplaats-alerts-primary-btn cleanplaats-alerts-block-btn" data-billing="${action}">${label(me.plans.premium.trialDays)}</button>`;
 }
 
 function buildAlertsManageButtonHtml() {
@@ -3068,16 +3079,20 @@ function wireAlertsBillingButtons(root, rerender) {
     root.querySelectorAll('[data-billing="trial"]').forEach(button => {
         button.onclick = () => startAlertsTrial(button);
     });
+    root.querySelectorAll('[data-billing="trial-email"]').forEach(button => {
+        button.onclick = () => startAlertsTrial(button, true);
+    });
     root.querySelectorAll('[data-billing="trial-link"]').forEach(button => {
         button.onclick = () => renderTelegramConnect(cleanplaatsAlertsRuntime.me);
     });
 }
 
-function startAlertsTrial(button) {
+function startAlertsTrial(button, emailFirst = false) {
     const label = button.textContent;
     button.disabled = true;
     button.textContent = ALERTS_TEXT.trialStarting;
-    alertsApiFetch('/api/billing/trial', { method: 'POST' })
+    (emailFirst ? setAlertsEmail(true) : Promise.resolve())
+        .then(() => alertsApiFetch('/api/billing/trial', { method: 'POST' }))
         .then(() => {
             showBubbleNotification(ALERTS_TEXT.trialStartedToast);
             cleanplaatsAlertsRuntime.view = 'plan';

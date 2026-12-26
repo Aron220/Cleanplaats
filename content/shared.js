@@ -1418,6 +1418,17 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.1.0': {
+        intro: 'Nieuw in deze versie:',
+        highlights: [
+            'Meldingen van je zoekopdrachten kunnen nu ook per e-mail. Zet het aan bij Zoekopdrachten > Meldingen. Telegram blijft gewoon werken.',
+            'Premium gratis proberen kan nu ook zonder Telegram.',
+            'De filters en verbergknoppen werken weer in de nieuwe weergaven bij auto\'s.',
+            'Verberg je een verkoper op de homepage en toon je 50 resultaten per pagina, dan verdwijnen nu al zijn advertenties.',
+            'De donkere modus en de filters van je zoekopdrachten springen niet meer terug naar een oude stand.'
+        ],
+        note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
+    },
     '3.0.4': {
         intro: 'Nieuw in deze versie',
         highlights: [
@@ -1620,6 +1631,17 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.1.0': {
+        intro: 'Nouveautés de cette version :',
+        highlights: [
+            'Les notifications de vos recherches peuvent maintenant aussi arriver par e-mail. Activez-les dans Recherches > Notifications. Telegram continue de fonctionner.',
+            'L’essai gratuit de Premium est maintenant possible sans Telegram.',
+            'Les filtres et les boutons pour masquer fonctionnent à nouveau dans les nouveaux affichages des voitures.',
+            'Si vous masquez un vendeur sur la page d’accueil et affichez 50 résultats par page, toutes ses annonces disparaissent maintenant.',
+            'Le mode sombre et les filtres de vos recherches ne reviennent plus à un ancien réglage.'
+        ],
+        note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
+    },
     '3.0.4': {
         intro: 'Nouveautés de cette version',
         highlights: [

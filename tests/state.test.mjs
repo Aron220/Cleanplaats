@@ -95,3 +95,26 @@ for (const resultsPerPage of [30, 50, 100]) {
         assert.equal(Object.keys(sellerAds.ads).length, total);
     });
 }
+
+test('a trial needs e-mail or Telegram, and turns e-mail on where neither is', async () => {
+    const content = load(['content/shared.js', 'content/alerts.js']);
+    const me = { tier: 'free', emailAvailable: true, emailAlerts: false, emailSuppressed: false, telegramLinked: false, plans: { premium: { trialDays: 7, trialAvailable: true } } };
+    const action = change => content.buildAlertsTrialButtonHtml({ ...me, ...change }).match(/data-billing="([^"]+)"/)[1];
+
+    assert.equal(action({}), 'trial-email');
+    assert.equal(action({ emailAlerts: true }), 'trial');
+    assert.equal(action({ telegramLinked: true }), 'trial');
+    assert.equal(action({ emailAlerts: true, emailSuppressed: true }), 'trial-link');
+    assert.equal(action({ emailAvailable: false }), 'trial-link');
+
+    const calls = [];
+    content.showBubbleNotification = () => {};
+    content.loadAlertsDashboard = () => {};
+    content.cleanplaatsAlertsRuntime.me = me;
+    content.alertsApiFetch = async (path, options) => { calls.push(options.method + ' ' + path); };
+    content.startAlertsTrial({ textContent: '' }, true);
+    await new Promise(resolve => setTimeout(resolve));
+
+    assert.deepEqual(calls, ['PATCH /api/me', 'POST /api/billing/trial']);
+    assert.equal(me.emailAlerts, true);
+});

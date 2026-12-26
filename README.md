@@ -33,7 +33,7 @@ Cleanplaats is een browserextensie voor [Marktplaats](https://www.marktplaats.nl
 
 **Zoekopdrachten**
 
-- Cleanplaats blijft voor je zoeken als je browser dicht is, en stuurt je via Telegram een bericht zodra er iets nieuws verschijnt
+- Cleanplaats blijft voor je zoeken als je browser dicht is, en stuurt je per e-mail of via Telegram een bericht zodra er iets nieuws verschijnt
 - Je filters en geblokkeerde verkopers tellen gewoon mee, ook "Direct kopen", categorie, prijs en afstand
 
 **Veiliger handelen**
