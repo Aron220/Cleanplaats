@@ -222,25 +222,6 @@ function checkForEmptyPage() {
     }, 1000);
 }
 
-function clearSellerAgeWarningToast() {
-    const toast = document.getElementById('cleanplaats-seller-age-warning-toast');
-    if (toast) {
-        toast.classList.remove('visible');
-        setTimeout(() => {
-            toast.remove();
-        }, 300);
-    }
-}
-
-function getSellerAgeWarningThresholdLabel() {
-    const panelText = getPanelLocaleText();
-    const value = Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1);
-    const unit = CLEANPLAATS.settings.sellerAgeWarningThresholdUnit;
-    const unitLabel = panelText.sellerAgeWarningThresholdUnits[unit] || panelText.sellerAgeWarningThresholdUnits.months;
-
-    return `${value} ${unitLabel}`;
-}
-
 function getSellerAgeInfoFromPage() {
     const sellerRoot = document.querySelector(CLEANPLAATS_SELLER_INFO_SELECTOR);
     const sellerRows = Array.from(sellerRoot?.querySelectorAll(CLEANPLAATS_SELLER_INFO_ROW_SELECTOR) || []);
@@ -259,37 +240,6 @@ function getSellerAgeInfoFromPage() {
         sellerAgeText,
         sellerAgeDays
     };
-}
-
-function showSellerAgeWarningToast({ sellerName, sellerAgeText }) {
-    const panelText = getPanelLocaleText();
-    const thresholdLabel = getSellerAgeWarningThresholdLabel();
-
-    clearSellerAgeWarningToast();
-
-    const toast = document.createElement('div');
-    toast.className = 'cleanplaats-blacklist-toast cleanplaats-blacklist-toast-warning';
-    toast.id = 'cleanplaats-seller-age-warning-toast';
-
-    toast.innerHTML = DOMPurify.sanitize(`
-        <div class="cleanplaats-blacklist-toast-content">
-            <span class="cleanplaats-toast-icon">!</span>
-            <div class="cleanplaats-toast-message">
-                <strong>${panelText.sellerAgeWarningToastTitle}</strong>
-                <span>${panelText.sellerAgeWarningToastMessage(sellerName, sellerAgeText, thresholdLabel)}</span>
-            </div>
-        </div>
-    `);
-
-    document.body.appendChild(toast);
-    setTimeout(() => {
-        requestAnimationFrame(() => toast.classList.add('visible'));
-    }, 50);
-
-    toast.timeoutId = setTimeout(() => {
-        toast.classList.remove('visible');
-        setTimeout(() => toast.remove(), 300);
-    }, 5200);
 }
 
 function maybeShowSellerAgeWarning(options = {}) {

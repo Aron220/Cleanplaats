@@ -693,25 +693,6 @@ function parseSellerAgeToDays(text) {
     return null;
 }
 
-function getSellerAgeWarningThresholdDays() {
-    const value = Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1);
-    const unit = CLEANPLAATS.settings.sellerAgeWarningThresholdUnit;
-
-    if (unit === 'days') {
-        return value;
-    }
-
-    if (unit === 'weeks') {
-        return value * 7;
-    }
-
-    if (unit === 'years') {
-        return value * 365;
-    }
-
-    return value * 30;
-}
-
 function getPanelLocaleText() {
     if (is2ememainLocale()) {
         return {

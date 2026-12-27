@@ -462,41 +462,7 @@ function createControlPanel() {
                     </div>
                     ${panelOptionHtml('removeFavoriteRelatedAds', panelText.favoriteRelatedAdsLabel, panelText.favoriteRelatedAdsTooltip, 'cleanplaats-option-preference')}
                     ${panelOptionHtml('sellerVerificationPanelEnabled', panelText.sellerVerificationLabel, panelText.sellerVerificationTooltip, 'cleanplaats-option-preference')}
-                    <div class="cleanplaats-option cleanplaats-option-preference cleanplaats-option-preference-block">
-                        <div class="cleanplaats-option-main">
-                            <label class="cleanplaats-switch">
-                                <input type="checkbox" id="sellerAgeWarningEnabled" ${CLEANPLAATS.settings.sellerAgeWarningEnabled ? 'checked' : ''}>
-                                <span class="cleanplaats-switch-slider"></span>
-                            </label>
-                            <label for="sellerAgeWarningEnabled" class="cleanplaats-option-label">
-                                <span class="cleanplaats-option-label-text">${panelText.sellerAgeWarningLabel}</span>
-                                <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.sellerAgeWarningTooltip}">?</span>
-                            </label>
-                        </div>
-                        <div class="cleanplaats-threshold-controls ${CLEANPLAATS.settings.sellerAgeWarningEnabled ? '' : 'is-disabled'}" id="cleanplaats-seller-age-threshold-controls">
-                            <label for="cleanplaats-seller-age-threshold-value" class="cleanplaats-threshold-label">${panelText.sellerAgeWarningThresholdLabel}</label>
-                            <input
-                                type="number"
-                                min="1"
-                                max="99"
-                                step="1"
-                                id="cleanplaats-seller-age-threshold-value"
-                                class="cleanplaats-threshold-input"
-                                aria-label="${panelText.sellerAgeWarningThresholdValueAriaLabel}"
-                                value="${Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1)}"
-                            >
-                            <select
-                                id="cleanplaats-seller-age-threshold-unit"
-                                class="cleanplaats-results-dropdown cleanplaats-threshold-unit"
-                                aria-label="${panelText.sellerAgeWarningThresholdUnitAriaLabel}"
-                            >
-                                <option value="days" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'days' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.days}</option>
-                                <option value="weeks" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'weeks' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.weeks}</option>
-                                <option value="months" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'months' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.months}</option>
-                                <option value="years" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'years' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.years}</option>
-                            </select>
-                        </div>
-                    </div>
+                    ${sellerAgeOptionHtml(panelText)}
                     <div class="cleanplaats-option cleanplaats-option-preference cleanplaats-option-preference-block cleanplaats-settings-transfer">
                         <div class="cleanplaats-option-label">
                             <span class="cleanplaats-option-label-text">${panelText.settingsTransferLabel}</span>
@@ -595,25 +561,6 @@ function syncPanelControlsToSettings() {
     syncSellerAgeThresholdControlsState();
 
     if (typeof refreshDonationNudge === 'function') refreshDonationNudge();
-}
-
-function syncSellerAgeThresholdControlsState() {
-    const controls = document.getElementById('cleanplaats-seller-age-threshold-controls');
-    const valueInput = document.getElementById('cleanplaats-seller-age-threshold-value');
-    const unitSelect = document.getElementById('cleanplaats-seller-age-threshold-unit');
-    const isEnabled = Boolean(CLEANPLAATS.settings.sellerAgeWarningEnabled);
-
-    if (controls) {
-        controls.classList.toggle('is-disabled', !isEnabled);
-    }
-
-    if (valueInput) {
-        valueInput.disabled = !isEnabled;
-    }
-
-    if (unitSelect) {
-        unitSelect.disabled = !isEnabled;
-    }
 }
 
 function syncViewedListingsControlsState() {

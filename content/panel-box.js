@@ -92,6 +92,64 @@ function panelOptionHtml(id, label, tooltip, extraClass = '') {
     </div>`;
 }
 
+/** The switch for the warning about new sellers, with the age below which it warns. */
+function sellerAgeOptionHtml(panelText) {
+    return `<div class="cleanplaats-option cleanplaats-option-preference cleanplaats-option-preference-block">
+        <div class="cleanplaats-option-main">
+            <label class="cleanplaats-switch">
+                <input type="checkbox" id="sellerAgeWarningEnabled" ${CLEANPLAATS.settings.sellerAgeWarningEnabled ? 'checked' : ''}>
+                <span class="cleanplaats-switch-slider"></span>
+            </label>
+            <label for="sellerAgeWarningEnabled" class="cleanplaats-option-label">
+                <span class="cleanplaats-option-label-text">${panelText.sellerAgeWarningLabel}</span>
+                <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.sellerAgeWarningTooltip}">?</span>
+            </label>
+        </div>
+        <div class="cleanplaats-threshold-controls ${CLEANPLAATS.settings.sellerAgeWarningEnabled ? '' : 'is-disabled'}" id="cleanplaats-seller-age-threshold-controls">
+            <label for="cleanplaats-seller-age-threshold-value" class="cleanplaats-threshold-label">${panelText.sellerAgeWarningThresholdLabel}</label>
+            <input
+                type="number"
+                min="1"
+                max="99"
+                step="1"
+                id="cleanplaats-seller-age-threshold-value"
+                class="cleanplaats-threshold-input"
+                aria-label="${panelText.sellerAgeWarningThresholdValueAriaLabel}"
+                value="${Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1)}"
+            >
+            <select
+                id="cleanplaats-seller-age-threshold-unit"
+                class="cleanplaats-results-dropdown cleanplaats-threshold-unit"
+                aria-label="${panelText.sellerAgeWarningThresholdUnitAriaLabel}"
+            >
+                <option value="days" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'days' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.days}</option>
+                <option value="weeks" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'weeks' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.weeks}</option>
+                <option value="months" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'months' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.months}</option>
+                <option value="years" ${CLEANPLAATS.settings.sellerAgeWarningThresholdUnit === 'years' ? 'selected' : ''}>${panelText.sellerAgeWarningThresholdUnits.years}</option>
+            </select>
+        </div>
+    </div>`;
+}
+
+function syncSellerAgeThresholdControlsState() {
+    const controls = document.getElementById('cleanplaats-seller-age-threshold-controls');
+    const valueInput = document.getElementById('cleanplaats-seller-age-threshold-value');
+    const unitSelect = document.getElementById('cleanplaats-seller-age-threshold-unit');
+    const isEnabled = Boolean(CLEANPLAATS.settings.sellerAgeWarningEnabled);
+
+    if (controls) {
+        controls.classList.toggle('is-disabled', !isEnabled);
+    }
+
+    if (valueInput) {
+        valueInput.disabled = !isEnabled;
+    }
+
+    if (unitSelect) {
+        unitSelect.disabled = !isEnabled;
+    }
+}
+
 function panelSupportHtml(panelText) {
     return `<a
         href="https://buymeacoffee.com/cleanplaats"
@@ -607,4 +665,75 @@ function addToastUndoButton(toast, onUndo) {
         onUndo();
     });
     toast.querySelector('.cleanplaats-blacklist-toast-content').appendChild(button);
+}
+
+/* ===== The warning about a new seller ===== */
+
+function getSellerAgeWarningThresholdDays() {
+    const value = Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1);
+    const unit = CLEANPLAATS.settings.sellerAgeWarningThresholdUnit;
+
+    if (unit === 'days') {
+        return value;
+    }
+
+    if (unit === 'weeks') {
+        return value * 7;
+    }
+
+    if (unit === 'years') {
+        return value * 365;
+    }
+
+    return value * 30;
+}
+
+function getSellerAgeWarningThresholdLabel() {
+    const panelText = getPanelLocaleText();
+    const value = Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1);
+    const unit = CLEANPLAATS.settings.sellerAgeWarningThresholdUnit;
+    const unitLabel = panelText.sellerAgeWarningThresholdUnits[unit] || panelText.sellerAgeWarningThresholdUnits.months;
+
+    return `${value} ${unitLabel}`;
+}
+
+function clearSellerAgeWarningToast() {
+    const toast = document.getElementById('cleanplaats-seller-age-warning-toast');
+    if (toast) {
+        toast.classList.remove('visible');
+        setTimeout(() => {
+            toast.remove();
+        }, 300);
+    }
+}
+
+function showSellerAgeWarningToast({ sellerName, sellerAgeText }) {
+    const panelText = getPanelLocaleText();
+    const thresholdLabel = getSellerAgeWarningThresholdLabel();
+
+    clearSellerAgeWarningToast();
+
+    const toast = document.createElement('div');
+    toast.className = 'cleanplaats-blacklist-toast cleanplaats-blacklist-toast-warning';
+    toast.id = 'cleanplaats-seller-age-warning-toast';
+
+    toast.innerHTML = DOMPurify.sanitize(`
+        <div class="cleanplaats-blacklist-toast-content">
+            <span class="cleanplaats-toast-icon">!</span>
+            <div class="cleanplaats-toast-message">
+                <strong>${panelText.sellerAgeWarningToastTitle}</strong>
+                <span>${panelText.sellerAgeWarningToastMessage(sellerName, sellerAgeText, thresholdLabel)}</span>
+            </div>
+        </div>
+    `);
+
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        requestAnimationFrame(() => toast.classList.add('visible'));
+    }, 50);
+
+    toast.timeoutId = setTimeout(() => {
+        toast.classList.remove('visible');
+        setTimeout(() => toast.remove(), 300);
+    }, 5200);
 }
