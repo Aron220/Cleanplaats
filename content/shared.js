@@ -829,7 +829,7 @@ function getPanelLocaleText() {
                 ],
                 note: 'Vous voyez un problème ou avez une idée ? Utilisez le lien GitHub dans le panneau.'
             },
-            onboardingTitle: '🎉 Bienvenue sur Cleanplaats !',
+            onboardingTitle: 'Bienvenue sur Cleanplaats !',
             onboardingSteps: [
                 'Cleanplaats supprime automatiquement les publicités et le contenu promotionnel',
                 'Utilisez le panneau en bas à droite pour ajuster le filtrage. Vous ouvrez et fermez le panneau via la flèche en haut.',
@@ -903,7 +903,6 @@ function getPanelLocaleText() {
             termsTitleSectionLabel: 'Dans le titre',
             termsDescriptionSectionLabel: 'Dans la description',
             termsEmpty: 'Aucun terme ajouté',
-            hiddenButton: 'Masqué',
             unhideButton: 'Afficher',
             termInputPlaceholder: 'Saisissez un terme',
             termInputHelp: 'Les annonces sont masquées si ce terme apparaît dans le titre.',
@@ -1102,7 +1101,7 @@ function getPanelLocaleText() {
             ],
             note: 'Zie je een probleem of heb je een idee? Gebruik de GitHub-link in het paneel.'
         },
-        onboardingTitle: '🎉 Welkom bij Cleanplaats!',
+        onboardingTitle: 'Welkom bij Cleanplaats!',
         onboardingSteps: [
             'Cleanplaats verwijdert automatisch advertenties en promotionele content',
             'Gebruik het configuratiescherm rechtsonder om de filtering aan te passen. Je opent en sluit het paneel via het pijltje bovenin.',
@@ -1177,7 +1176,6 @@ function getPanelLocaleText() {
         termsTitleSectionLabel: 'In titels',
         termsDescriptionSectionLabel: 'In beschrijvingen',
         termsEmpty: 'Geen termen toegevoegd',
-        hiddenButton: 'Verborgen',
         unhideButton: 'Opheffen',
         termInputPlaceholder: 'Voer een term in',
         termInputHelp: 'Advertenties worden verborgen als deze term in de titel voorkomt.',

@@ -12,7 +12,7 @@ function showFirstTimeOnboarding() {
     const stepsMarkup = localeText.onboardingSteps
         .map((step, index) => `
                 <div class="cleanplaats-onboarding-step">
-                    <span class="step-number">${index + 1}</span>
+                    <span class="cleanplaats-onboarding-number">${index + 1}</span>
                     <p>${step}</p>
                 </div>`)
         .join('');
@@ -21,13 +21,15 @@ function showFirstTimeOnboarding() {
         <div class="cleanplaats-onboarding-content">
             <div class="cleanplaats-onboarding-header">
                 <h3>${localeText.onboardingTitle}</h3>
-                <button id="cleanplaats-onboarding-close" class="cleanplaats-onboarding-close" aria-label="${localeText.onboardingCloseAriaLabel}">×</button>
+                <button id="cleanplaats-onboarding-close" class="cleanplaats-onboarding-close" aria-label="${localeText.onboardingCloseAriaLabel}">${alertIcon('close', 18)}</button>
             </div>
             <div class="cleanplaats-onboarding-steps">${stepsMarkup}
             </div>
             <button id="cleanplaats-onboarding-got-it" class="cleanplaats-onboarding-button">${localeText.onboardingButton}</button>
         </div>
     `);
+
+    onboarding.querySelector('.cleanplaats-onboarding-header').append(panelScene(assistantHedgehog('rest')));
 
     const dismiss = () => {
         onboarding.classList.add('cleanplaats-fade-out');
@@ -87,7 +89,6 @@ function showUpdatePopup(version) {
     popup.innerHTML = DOMPurify.sanitize(`
         <div class="cleanplaats-info-card">
             <div class="cleanplaats-info-header">
-                <img id="cleanplaats-update-popup-logo" class="cleanplaats-info-logo" alt="Cleanplaats">
                 <span class="cleanplaats-info-eyebrow">${localeText.updatePopupEyebrow}</span>
                 <h3 class="cleanplaats-info-title">${localeText.updatePopupTitle(version)}</h3>
                 <p class="cleanplaats-info-intro">${updateContent.intro}</p>
@@ -108,6 +109,8 @@ function showUpdatePopup(version) {
             </div>
         </div>
     `);
+
+    popup.querySelector('.cleanplaats-info-header').append(panelScene(assistantHedgehog('found')));
 
     const closePopup = () => {
         popup.classList.remove('cleanplaats-info-overlay--visible');
@@ -130,10 +133,6 @@ function showUpdatePopup(version) {
 
     document.addEventListener('keydown', handleKeydown);
     document.body.appendChild(popup);
-    const popupLogo = document.getElementById('cleanplaats-update-popup-logo');
-    if (popupLogo) {
-        popupLogo.src = browserAPI.runtime.getURL('icons/icon.svg');
-    }
     document.getElementById('cleanplaats-update-popup-close')?.addEventListener('click', () => {
         const dontShowAgain = document.getElementById('cleanplaats-update-popup-dont-show-again')?.checked;
         closePopup();
