@@ -22,6 +22,11 @@
  */
 
 var CLEANPLAATS_ASSISTANT_KEY = 'cleanplaatsAssistant';
+// The last results, only in this browser. After a day most of it is old news.
+var CLEANPLAATS_ASSISTANT_LAST_KEY = 'cleanplaatsAssistantLast';
+var CLEANPLAATS_ASSISTANT_KEEP_MS = 24 * 60 * 60 * 1000;
+// The server forgets a question after an hour, and then it can't be changed.
+var CLEANPLAATS_ASSISTANT_CHANGE_MS = 55 * 60 * 1000;
 // A page of 100 holds at most 30 advertisements from private sellers; the
 // others are web shops, which most people have hidden. Hence several pages.
 var CLEANPLAATS_ASSISTANT_PAGE = 100;
@@ -98,6 +103,12 @@ var ASSISTANT_TEXT = {
     changeButton: 'Pas aan',
     changesUsed: 'Wil je iets heel anders? Stel dan een nieuwe vraag.',
     newQuestion: 'Nieuwe vraag',
+    changeExpired: 'Aanpassen kan tot een uur na je vraag. Daarna stel je een nieuwe.',
+    lastQuestion: 'Je vorige vraag',
+    lastOpen: 'Bekijk resultaten',
+    stillSearching: 'We zijn nog aan het zoeken',
+    stillOpen: 'Kijk mee',
+    searchedAt: when => `Gezocht ${when}. Er kan intussen iets verkocht zijn.`,
     adjusting: 'Even aanpassen',
     how: 'Hoe kiest de zoekhulp?',
     howList: [
@@ -167,6 +178,13 @@ var cleanplaatsAssistant = {
     session: null,
     // The search that is running; replaced and aborted by the next one.
     controller: null,
+    // Closed is not the same as stopped: it goes on out of sight.
+    running: false,
+    closed: true,
+    // What the panel shows, or would show.
+    view: [],
+    // The last search with results (see keepAssistantLast).
+    last: null,
     returnFocusTo: null,
     fontsLoaded: false
 };
@@ -223,7 +241,7 @@ function assistantWantsLessMotion() {
 /**
  * Lets the hedgehog of a scene change its mood. It finishes the movement it is
  * in first, so it never jumps from the middle of one thing into another. Who
- * clicks it gets a wave.
+ * clicks it gets a small sign of life back.
  */
 function directAssistantHedgehog(scene, mood) {
     const hedgehog = scene.querySelector('.cpz-hedgehog');
@@ -257,7 +275,7 @@ function directAssistantHedgehog(scene, mood) {
             if (atOnce) turn();
         }
     };
-    hedgehog.addEventListener('click', () => director.once('wave', true));
+    hedgehog.addEventListener('click', () => director.once('hello', true));
     return director;
 }
 
@@ -276,12 +294,14 @@ function livenAssistantScene(scene, field) {
                     hedgehog.keep('sleep');
                     return;
                 }
-                hedgehog.once(['leaf', 'snack', 'yawn'][idles++ % 3]);
+                hedgehog.once(['leaf', 'snack'][idles++ % 2]);
             }
             wait();
         }, CLEANPLAATS_ASSISTANT_IDLE_MS);
     };
     const wake = () => {
+        // Someone is there again: it wakes up at once, not after its dream.
+        if (idles === CLEANPLAATS_ASSISTANT_IDLES_AWAKE) hedgehog.once('hello', true);
         idles = 0;
         hedgehog.keep('rest');
         wait();
@@ -416,6 +436,11 @@ function rememberAssistantAccess(me) {
     if (allowed === cleanplaatsAssistant.allowed) return;
     cleanplaatsAssistant.allowed = allowed;
     browserAPI.storage.local.set({ [CLEANPLAATS_ASSISTANT_KEY]: allowed });
+    // Logged out: what the last person searched for is nobody else's business.
+    if (!allowed) {
+        cleanplaatsAssistant.last = null;
+        browserAPI.storage.local.remove(CLEANPLAATS_ASSISTANT_LAST_KEY);
+    }
     ensureAssistantBar();
     updateAssistantEntry();
 }
@@ -423,13 +448,96 @@ function rememberAssistantAccess(me) {
 function setupAssistant() {
     if (!getAssistantSite()) return Promise.resolve();
     return new Promise(resolve => {
-        browserAPI.storage.local.get(CLEANPLAATS_ASSISTANT_KEY, items => {
+        // A search in another tab shows up here too.
+        browserAPI.storage.onChanged.addListener((changes, area) => {
+            if (area !== 'local' || !changes[CLEANPLAATS_ASSISTANT_LAST_KEY]) return;
+            cleanplaatsAssistant.last = readAssistantLast(changes[CLEANPLAATS_ASSISTANT_LAST_KEY].newValue);
+            updateAssistantLast();
+        });
+        browserAPI.storage.local.get([CLEANPLAATS_ASSISTANT_KEY, CLEANPLAATS_ASSISTANT_LAST_KEY], items => {
             cleanplaatsAssistant.allowed = Boolean(items?.[CLEANPLAATS_ASSISTANT_KEY]);
+            cleanplaatsAssistant.last = readAssistantLast(items?.[CLEANPLAATS_ASSISTANT_LAST_KEY]);
             ensureAssistantBar();
             updateAssistantEntry();
             resolve();
         });
     });
+}
+
+/* ===== The last results ===== */
+
+/** What is kept of a finished search: enough to show it again and to go on from it. */
+function writeAssistantLast(session) {
+    const { question, changes, askedAt, foundAt, plan, pageParams, outcome, shown } = session;
+    return JSON.stringify({
+        question, changes, askedAt, foundAt, plan, pageParams, outcome, shown,
+        reads: [...session.reads].map(([key, read]) => [key, { ...read, wishes: [...read.wishes] }])
+    });
+}
+
+/** The other way around. Null when there is nothing, or nothing recent. */
+function readAssistantLast(kept, now = Date.now()) {
+    try {
+        const session = JSON.parse(kept);
+        if (!session?.outcome || !(now - session.foundAt < CLEANPLAATS_ASSISTANT_KEEP_MS)) return null;
+        const reads = session.reads.map(([key, read]) => [key, { ...read, wishes: new Map(read.wishes) }]);
+        // The ads themselves are searched again when someone goes on.
+        return { ...session, searches: new Map(), reads: new Map(reads), found: [] };
+    } catch {
+        return null;
+    }
+}
+
+function keepAssistantLast(session) {
+    cleanplaatsAssistant.last = session;
+    browserAPI.storage.local.set({ [CLEANPLAATS_ASSISTANT_LAST_KEY]: writeAssistantLast(session) });
+}
+
+function getAssistantLast() {
+    const { last } = cleanplaatsAssistant;
+    return last && Date.now() - last.foundAt < CLEANPLAATS_ASSISTANT_KEEP_MS ? last : null;
+}
+
+/** Opens what was closed: the search that is still going, or the last results. False when there is neither. */
+function reopenAssistant() {
+    const last = getAssistantLast();
+    if (!cleanplaatsAssistant.running && !last) return false;
+    cleanplaatsAssistant.closed = false;
+    if (cleanplaatsAssistant.running) {
+        openAssistantPanel(...cleanplaatsAssistant.view);
+        return true;
+    }
+    cleanplaatsAssistant.question = last.question;
+    cleanplaatsAssistant.session = last;
+    showAssistantOutcome(last.outcome, last);
+    return true;
+}
+
+/** The line that leads back to them, in the bar and above a new question. */
+function assistantLastLine() {
+    const last = getAssistantLast();
+    const { running, question } = cleanplaatsAssistant;
+    if (!running && !last) return null;
+    return assistantNode('div', { class: 'cpz-last' },
+        assistantNode('p', { role: 'status' },
+            assistantNode('span', { class: 'cpz-soft' }, running ? ASSISTANT_TEXT.stillSearching : ASSISTANT_TEXT.lastQuestion),
+            running ? question : last.question),
+        assistantNode('button', { type: 'button', class: 'cpz-link', onclick: reopenAssistant },
+            running ? ASSISTANT_TEXT.stillOpen : ASSISTANT_TEXT.lastOpen));
+}
+
+function updateAssistantLast() {
+    const bar = document.getElementById('cleanplaats-assistant-bar');
+    if (!bar) return;
+    bar.querySelector('.cpz-last')?.remove();
+    const line = assistantLastLine();
+    if (line) bar.append(line);
+}
+
+function assistantWhen(time, now = new Date()) {
+    const date = new Date(time);
+    const clock = date.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    return `${date.toDateString() === now.toDateString() ? 'vandaag' : 'gisteren'} om ${clock}`;
 }
 
 // Dutch only for now, so not on 2ememain.
@@ -451,7 +559,7 @@ function setupAssistantEntry() {
         assistantSvg('g', { class: 'cleanplaats-entry-laptop', transform: 'translate(2 2)' }, assistantDrawing(CLEANPLAATS_ASSISTANT_PROPS.laptop))));
     entry.addEventListener('click', event => {
         event.stopPropagation();
-        showAssistantAsk();
+        if (!reopenAssistant()) showAssistantAsk();
     });
     updateAssistantEntry();
 }
@@ -518,11 +626,15 @@ function ensureAssistantBar() {
     assistantButton(ASSISTANT_TEXT.open, 'main', 'arrow', { class: 'cpz-button cpz-button-main cpz-bar-open', onclick: showAssistantAsk })));
     // While the panel is open, that field does the typing.
     form.append(typeAssistantExamples(input, 'cleanplaats-assistant-example', !document.getElementById('cleanplaats-assistant')));
+    updateAssistantLast();
 }
 
 /* ===== The panel ===== */
 
 function openAssistantPanel(...content) {
+    cleanplaatsAssistant.view = content;
+    // Closed while it was still searching: ready for when it opens again.
+    if (cleanplaatsAssistant.closed) return;
     let panel = document.getElementById('cleanplaats-assistant');
     if (!panel) {
         cleanplaatsAssistant.returnFocusTo = document.activeElement;
@@ -541,17 +653,17 @@ function openAssistantPanel(...content) {
     const body = panel.querySelector('.cpz-body');
     body.replaceChildren(...content.flat().filter(Boolean));
     body.scrollTop = 0;
-    return body;
 }
 
+/** Closing only hides it: a search that is going on finishes, and results stay. */
 function closeAssistant() {
-    cleanplaatsAssistant.controller?.abort();
-    cleanplaatsAssistant.controller = null;
+    cleanplaatsAssistant.closed = true;
     document.getElementById('cleanplaats-assistant')?.remove();
     document.documentElement.classList.remove('cleanplaats-assistant-open');
     document.removeEventListener('keydown', handleAssistantKeydown);
     if (cleanplaatsAssistant.returnFocusTo?.isConnected) cleanplaatsAssistant.returnFocusTo.focus();
     cleanplaatsAssistant.returnFocusTo = null;
+    updateAssistantLast();
 }
 
 function handleAssistantKeydown(event) {
@@ -560,11 +672,12 @@ function handleAssistantKeydown(event) {
     closeAssistant();
 }
 
-function assistantAsked() {
+function assistantAsked(when = '') {
     return assistantNode('div', { class: 'cpz-asked' },
         assistantNode('div', {},
             assistantNode('p', {}, cleanplaatsAssistant.question),
-            (cleanplaatsAssistant.session?.changes || []).map(change => assistantNode('p', { class: 'cpz-change-said' }, `+ ${change}`))),
+            (cleanplaatsAssistant.session?.changes || []).map(change => assistantNode('p', { class: 'cpz-change-said' }, `+ ${change}`)),
+            when ? assistantNode('p', { class: 'cpz-soft cpz-searched-at' }, ASSISTANT_TEXT.searchedAt(when)) : null),
         assistantNode('button', { type: 'button', class: 'cpz-link', onclick: showAssistantAsk }, ASSISTANT_TEXT.change));
 }
 
@@ -583,9 +696,10 @@ function assistantHow() {
 
 /** Going on after the results: at most one question back, and a field of your own. */
 function assistantChangeForm(session, problem = '') {
-    if (session.changes.length >= CLEANPLAATS_ASSISTANT_MAX_CHANGES) {
+    const expired = Date.now() - session.askedAt > CLEANPLAATS_ASSISTANT_CHANGE_MS;
+    if (expired || session.changes.length >= CLEANPLAATS_ASSISTANT_MAX_CHANGES) {
         return assistantNode('div', { class: 'cpz-change' },
-            assistantNode('p', {}, ASSISTANT_TEXT.changesUsed),
+            assistantNode('p', {}, expired ? ASSISTANT_TEXT.changeExpired : ASSISTANT_TEXT.changesUsed),
             assistantButton(ASSISTANT_TEXT.newQuestion, 'main', 'arrow', { onclick: showAssistantAsk }));
     }
     const input = assistantNode('input', {
@@ -623,6 +737,9 @@ function assistantDropped(outcome) {
 
 function showAssistantAsk() {
     cleanplaatsAssistant.controller?.abort();
+    cleanplaatsAssistant.running = false;
+    cleanplaatsAssistant.closed = false;
+    updateAssistantLast();
     const field = assistantNode('textarea', {
         id: 'cleanplaats-assistant-question', rows: 3, maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION,
         onkeydown: event => {
@@ -649,6 +766,7 @@ function showAssistantAsk() {
             field,
             typeAssistantExamples(field, 'cleanplaats-assistant-question-example'),
             assistantButton(ASSISTANT_TEXT.search, 'main', 'arrow', { type: 'submit' })),
+            assistantLastLine(),
             assistantNode('div', { class: 'cpz-examples' },
                 assistantNode('p', {}, ASSISTANT_TEXT.examples),
                 ASSISTANT_TEXT.exampleList.map(example => assistantNode('button', {
@@ -685,7 +803,6 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
     });
     const scene = assistantScene('think', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('think', 22, 16));
     const hedgehog = directAssistantHedgehog(scene, 'think');
-    let cheeredAt = 0;
     // Until there is something to count, a light runs along the empty cards.
     scene.classList.add('cpz-waiting');
 
@@ -724,12 +841,6 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
             });
             if (done === total) setStep(2);
         },
-        fits() {
-            // Not at every one, or it would do nothing but cheer.
-            if (Date.now() - cheeredAt < 5000) return;
-            cheeredAt = Date.now();
-            hedgehog.once('found');
-        },
         comparing() {
             hedgehog.keep('compare');
             now.textContent = ASSISTANT_TEXT.stageCompare;
@@ -740,8 +851,8 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
 function assistantHero(mood, title, text) {
     const scene = assistantScene(mood, mood === 'failed' ? 38 : 32, 21, assistantHedgehog(mood));
     const hedgehog = directAssistantHedgehog(scene, mood);
-    // Enough cheering after a few hops: then there are ads to read.
-    if (mood === 'found') setTimeout(() => hedgehog.keep('proud'), 3000);
+    // One small hop, and then it lets you read.
+    if (mood === 'found') hedgehog.keep('proud');
     return assistantNode('div', { class: `cpz-hero cpz-hero-${mood}` },
         assistantNode('div', {},
             assistantNode('h2', { class: 'cpz-title', role: 'status' }, title),
@@ -856,8 +967,10 @@ function showAssistantOutcome(outcome, session, problem) {
     session.shown = best.length > 0 ? best.map(({ ad }) => ad) : [closest?.ad].filter(Boolean);
     const watch = () => watchAssistantSearch(outcome.searchParams);
     const form = assistantChangeForm(session, problem);
+    // Fresh results need no time; those from before do.
+    const asked = assistantAsked(Date.now() - session.foundAt > 5 * 60 * 1000 ? assistantWhen(session.foundAt) : '');
     if (best.length > 0) {
-        openAssistantPanel(assistantAsked(),
+        openAssistantPanel(asked,
             outcome.compared
                 ? assistantHero('found', ASSISTANT_TEXT.best(best.length), ASSISTANT_TEXT.bestFrom(outcome.seen, outcome.compared.read))
                 : assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
@@ -869,7 +982,7 @@ function showAssistantOutcome(outcome, session, problem) {
             assistantNode('div', { class: 'cpz-pad' },
                 assistantButton(ASSISTANT_TEXT.watch, 'line', 'bell', { onclick: watch }), assistantSmallPrint()));
     } else {
-        openAssistantPanel(assistantAsked(),
+        openAssistantPanel(asked,
             assistantHero('nothing', ASSISTANT_TEXT.nothing, (closest ? ASSISTANT_TEXT.nothingClosest : ASSISTANT_TEXT.nothingAtAll)(outcome.seen)),
             assistantDropped(outcome),
             closest ? assistantAdCard(closest) : null,
@@ -922,7 +1035,7 @@ function askAssistant(raw) {
     }
     cleanplaatsAssistant.question = question;
     const session = {
-        changes: [], plan: null, shown: [], outcome: null,
+        question, askedAt: Date.now(), changes: [], plan: null, shown: [], outcome: null,
         // What was fetched and read, for the rounds after the first.
         searches: new Map(), reads: new Map()
     };
@@ -942,15 +1055,22 @@ function startAssistantRound(session, change, retry) {
     cleanplaatsAssistant.controller?.abort();
     const controller = new AbortController();
     cleanplaatsAssistant.controller = controller;
+    cleanplaatsAssistant.running = true;
+    cleanplaatsAssistant.closed = false;
     const progress = showAssistantReading(change ? ASSISTANT_TEXT.adjusting : ASSISTANT_TEXT.starting);
 
     return initAlertsRuntime()
         .then(() => runAssistant(session, change, progress, controller.signal))
         .then(outcome => {
-            if (!controller.signal.aborted) showAssistantOutcome(outcome, session);
+            if (controller.signal.aborted) return;
+            cleanplaatsAssistant.running = false;
+            session.foundAt = Date.now();
+            showAssistantOutcome(outcome, session);
+            keepAssistantLast(session);
         })
         .catch(error => {
             if (controller.signal.aborted) return;
+            cleanplaatsAssistant.running = false;
             if (change) session.changes.pop();
             // No login or no permission to send anything: the alerts window
             // has the screens to sort that out.
@@ -965,11 +1085,18 @@ function startAssistantRound(session, change, retry) {
                 showAssistantOutcome(session.outcome, session, alertsErrorText(error, ''));
                 return;
             }
+            // The server has let go of the question; the results still stand.
+            if (change && error?.status === 409) {
+                session.askedAt = 0;
+                showAssistantOutcome(session.outcome, session);
+                return;
+            }
             console.error('Cleanplaats: Assistant search failed', error);
             if (error?.status === 429 && !Number.isFinite(cleanplaatsAssistant.left)) cleanplaatsAssistant.left = 0;
             // The question has expired on the server, so only a new one helps.
             showAssistantProblem(error, error?.status === 409 ? () => askAssistant(cleanplaatsAssistant.question) : retry);
-        });
+        })
+        .finally(updateAssistantLast);
 }
 
 function assistantApi(step, body, signal) {
@@ -1004,6 +1131,11 @@ async function runAssistant(session, change, progress, signal) {
         session.searches.set(searchKey, cheaperAssistantAds(session, plan) || await fetchAssistantAds(searchParams, signal));
     }
     const found = session.searches.get(searchKey);
+    // Read in full before, perhaps on an earlier page: no need to do it again.
+    (session.outcome?.results || []).forEach(({ ad: read }) => {
+        const ad = read.complete && found.find(({ id }) => id === read.id);
+        if (ad) Object.assign(ad, { text: read.text, complete: true });
+    });
     session.found = found;
     progress.searched(found.length);
 
@@ -1038,9 +1170,7 @@ async function runAssistant(session, change, progress, signal) {
             progress.opened(ad);
             progress.reading(done, ++busy, chosen.length);
             try {
-                const result = judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal));
-                results.push(result);
-                if (result.rightItem && result.missed === 0 && result.met > 0) progress.fits();
+                results.push(judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal)));
             } catch (error) {
                 lastError = error;
             }

@@ -158,3 +158,23 @@ test('says where every ad went, in numbers that add up', () => {
     assert.deepEqual(counts, { found: 122, skipped: 105, unread: 1, read: 13, shown: 3 });
     assert.equal(counts.skipped + counts.unread + counts.read + counts.shown, counts.found);
 });
+
+test('keeps the last results for a day, with what was read', () => {
+    const { writeAssistantLast, readAssistantLast } = load();
+    const now = Date.now();
+    const ad = { id: 'm1', title: 'ThinkPad', text: '16GB' };
+    const session = {
+        question: 'thinkpad', changes: ['geen plastic'], askedAt: now - 1000, foundAt: now, plan: plan(), pageParams: null, shown: [ad],
+        outcome: { seen: 1, unread: 0, results: [{ ad, judged: [], met: 0, missed: 0 }], dropped: [], compared: null },
+        searches: new Map([['x', [ad]]]), reads: new Map([['m1 laptop', { rightItem: true, warning: '', wishes: new Map([['16 GB', { meets: 'yes', quote: '16GB' }]]) }]])
+    };
+    const kept = writeAssistantLast(session);
+    const last = readAssistantLast(kept, now + 60 * 1000);
+    assert.equal(last.question, 'thinkpad');
+    assert.deepEqual(plain(last.outcome), plain(session.outcome));
+    assert.equal(last.reads.get('m1 laptop').wishes.get('16 GB').quote, '16GB');
+    assert.equal(last.searches.size, 0);
+    assert.equal(readAssistantLast(kept, now + 25 * 60 * 60 * 1000), null);
+    assert.equal(readAssistantLast(undefined), null);
+    assert.equal(readAssistantLast('kapot'), null);
+});

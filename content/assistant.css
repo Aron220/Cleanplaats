@@ -191,18 +191,18 @@ html.cleanplaats-dark-mode .cpz {
 .cpz .cpz-frame:nth-child(2) { --cpz-turn: 3; }
 .cpz .cpz-frame:nth-child(3) { --cpz-turn: 2; }
 .cpz .cpz-frame:nth-child(4) { --cpz-turn: 1; }
-.cpz .cpz-is-rest { --cpz-round: 3.2s; }
-.cpz .cpz-is-think { --cpz-round: 1.6s; }
-.cpz .cpz-is-search { --cpz-round: 1s; }
-.cpz .cpz-is-read { --cpz-round: 1.4s; }
-.cpz .cpz-is-compare { --cpz-round: 2s; }
-.cpz .cpz-is-found { --cpz-round: 1.2s; }
-.cpz .cpz-is-proud { --cpz-round: 3.2s; }
-.cpz .cpz-is-nothing { --cpz-round: 4s; }
-.cpz .cpz-is-failed { --cpz-round: 2.4s; }
-.cpz .cpz-is-sleep { --cpz-round: 4s; }
-.cpz .cpz-is-wave { --cpz-round: 1.4s; }
-.cpz .cpz-is-yawn { --cpz-round: 2.4s; }
+.cpz .cpz-is-rest { --cpz-round: 4.8s; }
+.cpz .cpz-is-think { --cpz-round: 2.4s; }
+.cpz .cpz-is-search { --cpz-round: 1.8s; }
+.cpz .cpz-is-read { --cpz-round: 2.4s; }
+.cpz .cpz-is-compare { --cpz-round: 3.2s; }
+.cpz .cpz-is-found { --cpz-round: 1.6s; }
+.cpz .cpz-is-proud { --cpz-round: 4.8s; }
+.cpz .cpz-is-nothing { --cpz-round: 4.8s; }
+.cpz .cpz-is-failed { --cpz-round: 4.8s; }
+.cpz .cpz-is-sleep { --cpz-round: 4.8s; }
+.cpz .cpz-is-hello { --cpz-round: 1.2s; }
+.cpz .cpz-is-sniff { --cpz-round: 1.8s; }
 .cpz .cpz-is-leaf { --cpz-round: 3.2s; }
 .cpz .cpz-is-snack { --cpz-round: 3.2s; }
 
@@ -214,7 +214,12 @@ html.cleanplaats-dark-mode .cpz {
 }
 
 .cpz .cpz-scene:is(:hover, :active) .cpz-hedgehog {
-    animation: cpz-hop 0.5s step-end 2;
+    animation: cpz-nudge 0.4s step-end;
+}
+
+@keyframes cpz-nudge {
+    0%, 100% { transform: translateY(0); }
+    20%, 60% { transform: translateY(-1px); }
 }
 
 @keyframes cpz-hop {
@@ -310,6 +315,43 @@ html.cleanplaats-dark-mode .cpz {
     .cpz .cpz-bar-form { display: none; }
     .cpz .cpz-bar-scene { width: 144px; }
     .cpz .cpz-bar-open { display: flex; }
+}
+
+.cpz .cpz-last {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    font-size: 15px;
+}
+
+.cpz .cpz-last p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cpz .cpz-last .cpz-soft {
+    display: block;
+    font-size: 14px;
+}
+
+.cpz .cpz-last .cpz-link {
+    flex: none;
+    min-height: 44px;
+}
+
+#cleanplaats-assistant-bar .cpz-last {
+    padding: 8px 20px;
+    border-top: 1px solid var(--cpz-line);
+    background: var(--cpz-card);
+}
+
+.cpz .cpz-searched-at {
+    padding-top: 4px;
+    font-size: 14px;
+    font-weight: 400;
 }
 
 /* ===== The panel ===== */
