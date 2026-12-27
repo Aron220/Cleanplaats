@@ -52,6 +52,9 @@ var CLEANPLAATS_ASSISTANT_CLOSEST = 3;
 var CLEANPLAATS_ASSISTANT_IDLE_MS = 16 * 1000;
 var CLEANPLAATS_ASSISTANT_IDLES_AWAKE = 6;
 
+// How the server words the number someone wants, among the other wishes.
+var ASSISTANT_COUNT_WISH = /^\d+ stuks?$/;
+
 var ASSISTANT_TEXT = {
     name: 'Zoekhulp',
     title: 'Zeg wat je zoekt, wij lezen de advertenties',
@@ -91,6 +94,9 @@ var ASSISTANT_TEXT = {
     foundFrom: count => `Uit ${assistantAds(count)}.`,
     best: count => ['', 'Dit is de beste', 'Dit zijn de beste twee', 'Dit zijn de beste drie'][count],
     bestFrom: (count, read) => `Uit ${assistantAds(count)}. We vergeleken er ${read} met elkaar, niet met prijzen in de winkel.`,
+    near: 'Niets voldoet zeker aan alles',
+    nearFrom: count => `Uit ${assistantAds(count)}. Dit komt het dichtst in de buurt. Vraag na wat er niet bij staat.`,
+    labelNear: 'Komt in de buurt',
     estimate: 'Onze inschatting',
     labelBest: 'Beste keus',
     labelCheapest: 'Voordeligste',
@@ -130,7 +136,7 @@ var ASSISTANT_TEXT = {
     restUnread: count => `${count === 1 ? 'kon' : 'konden'} we niet openen`,
     restRead: count => `${count === 1 ? 'viel' : 'vielen'} af toen we de hele tekst lazen`,
     restBest: count => `${count === 1 ? 'past' : 'passen'} het best`,
-    restNearest: () => 'kwam het dichtst in de buurt',
+    restNearest: count => `${count === 1 ? 'kwam' : 'kwamen'} het dichtst in de buurt`,
     restClosest: count => (count === 1 ? 'Deze kwam in de buurt' : 'Deze kwamen het dichtst in de buurt'),
     restNext: 'Daarna kwam',
     restAll: count => `Toon de andere ${count}`,
@@ -957,6 +963,14 @@ function assistantRest(outcome, shown, isBest) {
         more);
 }
 
+/** Only as many are called the best as are known to fit. */
+function assistantOutcomeHero({ seen, compared }, fitting) {
+    if (fitting === 0) return assistantHero('nothing', ASSISTANT_TEXT.near, ASSISTANT_TEXT.nearFrom(seen));
+    return compared
+        ? assistantHero('found', ASSISTANT_TEXT.best(fitting), ASSISTANT_TEXT.bestFrom(seen, compared.read))
+        : assistantHero('found', ASSISTANT_TEXT.found(fitting), ASSISTANT_TEXT.foundFrom(seen));
+}
+
 function showAssistantOutcome(outcome, session, problem) {
     const { best, closest } = rankAssistantResults(outcome.results, outcome.compared);
     session.outcome = outcome;
@@ -968,13 +982,11 @@ function showAssistantOutcome(outcome, session, problem) {
     const asked = assistantAsked(Date.now() - session.foundAt > 5 * 60 * 1000 ? assistantWhen(session.foundAt) : '');
     if (best.length > 0) {
         openAssistantPanel(asked,
-            outcome.compared
-                ? assistantHero('found', ASSISTANT_TEXT.best(best.length), ASSISTANT_TEXT.bestFrom(outcome.seen, outcome.compared.read))
-                : assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
+            assistantOutcomeHero(outcome, best.filter(isAssistantFit).length),
             assistantDropped(outcome),
             best.map(assistantAdCard),
             form,
-            assistantRest(outcome, best, true),
+            assistantRest(outcome, best, best.every(isAssistantFit)),
             assistantHow(),
             assistantNode('div', { class: 'cpz-pad' },
                 assistantButton(ASSISTANT_TEXT.watch, 'line', 'bell', { onclick: watch }), assistantSmallPrint()));
@@ -1225,6 +1237,8 @@ function droppedAssistantAds(results, compared, before) {
         const missed = result?.judged.find(({ meets }) => meets === 'no');
         if (missed?.price) return { ad, reason: ASSISTANT_TEXT.droppedPrice(ad.price) };
         if (missed) return { ad, reason: `${missed.wish}, ${missed.quote ? `maar er staat “${missed.quote}”` : ASSISTANT_TEXT.notMet}` };
+        const unsaid = result?.judged.find(({ wish, meets }) => ASSISTANT_COUNT_WISH.test(wish) && meets === 'unknown');
+        if (unsaid) return { ad, reason: `${unsaid.wish}, maar het aantal ${ASSISTANT_TEXT.notSaid}` };
         const reason = compared?.dropped.find(({ id }) => id === ad.id)?.reason;
         return reason ? { ad, reason, estimate: true } : { ad, reason: ASSISTANT_TEXT.droppedOther };
     });
@@ -1236,8 +1250,11 @@ function droppedAssistantAds(results, compared, before) {
  * the usual order holds.
  */
 async function compareAssistantResults(results, wants, before, signal) {
-    const candidates = results.filter(result => result.rightItem && result.missed === 0);
-    if (candidates.length < 2) return null;
+    const fits = results.filter(result => result.rightItem && result.missed === 0);
+    if (fits.length < 2) return null;
+    // How many there are is in the ad or nowhere, so those that say it go first.
+    const enough = fits.filter(saysAssistantCount);
+    const candidates = enough.length > 1 ? enough : fits;
     try {
         const { best, dropped = [] } = await assistantApi('compare', {
             ...wants, ads: candidates.map(({ ad }) => assistantAdForServer(ad)), shown: before.map(({ id }) => id)
@@ -1251,12 +1268,28 @@ async function compareAssistantResults(results, wants, before, signal) {
                 if (before.some(({ id }) => id === choice.id)) dropped.push({ id: choice.id, reason: against.why });
             } else fitting.push({ ...choice, judged, met: judged.filter(({ meets }) => meets === 'yes').length });
         });
-        return { best: labelAssistantBest(fitting, candidates), dropped, read: candidates.length };
+        // The only one that says it: in, whatever the model thought of it.
+        if (enough.length === 1 && !fitting.some(({ id }) => id === enough[0].ad.id)) {
+            const [{ ad, judged, met }] = enough;
+            fitting.unshift({ id: ad.id, judged, met, reason: '', quotes: [], label: '' });
+        }
+        // A sort keeps the model's order among equals.
+        fitting.sort((a, b) => isAssistantFit(b) - isAssistantFit(a));
+        return { best: labelAssistantBest(fitting.slice(0, 3), candidates), dropped, read: candidates.length };
     } catch (error) {
         if (signal.aborted) throw error;
         console.error('Cleanplaats: Comparing the ads failed', error);
         return null;
     }
+}
+
+function saysAssistantCount({ judged }) {
+    return judged.some(({ wish, meets }) => ASSISTANT_COUNT_WISH.test(wish) && meets === 'yes');
+}
+
+/** Good enough to call the best: every must is met, and more is known to fit than not. */
+function isAssistantFit({ judged, met }) {
+    return judged.every(({ must, meets }) => !must || meets === 'yes') && (judged.length === 0 || met * 2 > judged.length);
 }
 
 /** Fills in what the ad left out with what is known of the model, as an estimate. */
@@ -1272,7 +1305,6 @@ function judgeFromKnowledge(judged, known = []) {
 
 /** The labels we can check ourselves come from us: the first, and the cheapest. */
 function labelAssistantBest(best, candidates) {
-    if (best.length < 2) return best.map(choice => ({ ...choice, label: '' }));
     // Bidding starts low, so its price says nothing about what it will cost.
     const price = ({ id }) => {
         const { ad } = candidates.find(candidate => candidate.ad.id === id);
@@ -1280,6 +1312,8 @@ function labelAssistantBest(best, candidates) {
     };
     const lowest = best.every(choice => price(choice) < Infinity) ? Math.min(...best.map(price)) : null;
     return best.map((choice, i) => {
+        if (!isAssistantFit(choice)) return { ...choice, label: isAssistantFit(best[0]) ? ASSISTANT_TEXT.labelNear : '' };
+        if (best.length < 2) return { ...choice, label: '' };
         if (i === 0) return { ...choice, label: ASSISTANT_TEXT.labelBest };
         if (price(choice) === lowest) return { ...choice, label: ASSISTANT_TEXT.labelCheapest };
         return { ...choice, label: /goedkoop|voordelig|prijs|beste keu/i.test(choice.label || '') ? '' : choice.label };
@@ -1387,7 +1421,7 @@ async function fetchAssistantAdText(ad, signal) {
 
 /** What the server read, plus the price, which needs no reading. */
 function judgeAssistantAd(ad, plan, read) {
-    const judged = plan.wishes.map((wish, i) => ({ wish, ...(read.wishes[i] || { meets: 'unknown', quote: '' }) }));
+    const judged = plan.wishes.map((wish, i) => ({ wish, must: Boolean(plan.musts?.includes(wish)), ...(read.wishes[i] || { meets: 'unknown', quote: '' }) }));
     const price = (wish, fits) => judged.unshift({
         wish, price: true, quote: ad.price, meets: ad.cents ? (fits(ad.cents) ? 'yes' : 'no') : 'unknown'
     });
@@ -1410,7 +1444,7 @@ function rankAssistantResults(results, compared = null) {
         const closest = results.filter(({ rightItem }) => rightItem).sort((a, b) => a.missed - b.missed || b.met - a.met)[0] || null;
         return { best, closest };
     }
-    const order = (a, b) => a.missed - b.missed || b.met - a.met
+    const order = (a, b) => a.missed - b.missed || isAssistantFit(b) - isAssistantFit(a) || b.met - a.met
         || Boolean(a.warning) - Boolean(b.warning) || (a.ad.cents ?? Infinity) - (b.ad.cents ?? Infinity) || 0;
     const right = results.filter(result => result.rightItem).sort(order);
     const best = right.filter(result => result.missed === 0 && (result.met > 0 || result.judged.length === 0)).slice(0, 3);
