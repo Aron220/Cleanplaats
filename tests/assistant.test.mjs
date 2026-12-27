@@ -122,7 +122,7 @@ test('says why each earlier choice drops out, with our own finding first', () =>
 
 test('calls one the cheapest only when it is, and never on a starting bid', () => {
     const { labelAssistantBest } = load();
-    const labels = (second, label = 'Laagste prijs') => plain(labelAssistantBest([{ id: 'a' }, { id: 'b', label }], [
+    const labels = (second, label = 'Laagste prijs') => plain(labelAssistantBest([{ id: 'a', judged: [], met: 0 }, { id: 'b', label, judged: [], met: 0 }], [
         { ad: { id: 'a', cents: 200, fixedPrice: true } }, { ad: { id: 'b', ...second } }
     ])).map(choice => choice.label);
     assert.deepEqual(labels({ cents: 100, fixedPrice: true }), ['Beste keus', 'Voordeligste']);
@@ -177,4 +177,31 @@ test('keeps the last results for a day, with what was read', () => {
     assert.equal(readAssistantLast(kept, now + 25 * 60 * 60 * 1000), null);
     assert.equal(readAssistantLast(undefined), null);
     assert.equal(readAssistantLast('kapot'), null);
+});
+
+test('puts an ad that leaves a must unsaid below those that say it, and never calls it the best', async () => {
+    const wishes = ['2 stuks', 'met lades', 'met pootjes'];
+    const wanted = plan({ maxPrice: null, wishes, musts: ['2 stuks'], compareOn: 'prijs' });
+    const kept = [];
+    const context = load({
+        alertsApiFetch: (path, { body }) => {
+            const { ads } = JSON.parse(body);
+            kept.push(ads.map(({ id }) => id));
+            return Promise.resolve({ best: ads.map(({ id }) => ({ id, reason: '', quotes: [], known: [], label: 'Mooi' })) });
+        }
+    });
+    const ad = (id, ...meets) => context.judgeAssistantAd({ id, cents: 100, price: '€ 1' }, wanted, {
+        rightItem: true, warning: '', wishes: meets.map(value => ({ meets: value, quote: value === 'yes' ? 'x' : '' }))
+    });
+    const run = async results => {
+        const compared = await context.compareAssistantResults(results, { ...wanted }, [], new AbortController().signal);
+        return plain(context.rankAssistantResults(results, compared).best.map(result => [result.ad.id, result.label, context.isAssistantFit(result)]));
+    };
+    const vague = ad('vague', 'unknown', 'yes', 'yes');
+    const single = ad('single', 'no', 'yes', 'yes');
+    assert.deepEqual(await run([vague, single, ad('pair', 'yes', 'yes', 'yes')]), [['pair', 'Beste keus', true], ['vague', 'Komt in de buurt', false]]);
+    await run([vague, ad('pair', 'yes', 'yes', 'yes'), ad('other', 'yes', 'unknown', 'yes')]);
+    assert.deepEqual(kept.at(-1), ['pair', 'other'], 'enough that say how many: only those are compared');
+    assert.deepEqual(await run([vague, ad('bare', 'unknown', 'unknown', 'yes')]), [['vague', '', false], ['bare', '', false]], 'nothing that surely fits');
+    assert.deepEqual(plain(context.rankAssistantResults([ad('half', 'yes', 'unknown', 'unknown'), vague, ad('pair', 'yes', 'yes', 'unknown')]).best.map(result => result.ad.id)), ['pair', 'vague', 'half']);
 });
