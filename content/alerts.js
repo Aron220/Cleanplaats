@@ -377,10 +377,11 @@ var ALERTS_TEXT_NL = {
     filterReserved: 'Gereserveerd',
     filterOpval: 'Opvalstickers',
     filterSimilar: 'Suggesties zonder je zoekwoorden',
+    filterBusiness: 'Advertenties van bedrijven',
     filterCountActive: n => `${n} actief`,
     filterCountHidden: n => `${n} verborgen`,
     filterNoneActive: 'Alles tonen',
-    filterAlwaysExcluded: 'Top- en bedrijfsadvertenties krijg je nooit als melding.',
+    filterAlwaysExcluded: 'Betaalde topadvertenties sturen we nooit. Een bedrijf dat zich als particulier heeft aangemeld, kan er toch tussen zitten.',
     filterGlobalListsTitle: 'Geblokkeerde verkopers & woorden',
     filterGlobalListsHint: 'Deze gelden voor al je zoekopdrachten. Beheren doe je in het Cleanplaats-paneel.',
     filterListSellers: n => `${n} verkoper${n !== 1 ? 's' : ''}`,
@@ -801,10 +802,11 @@ var ALERTS_TEXT_FR = {
     filterReserved: 'Réservées',
     filterOpval: 'Autocollants promotionnels',
     filterSimilar: 'Suggestions sans vos mots-clés',
+    filterBusiness: 'Annonces de professionnels',
     filterCountActive: n => `${n} actif${n === 1 ? '' : 's'}`,
     filterCountHidden: n => `${n} masqué${n === 1 ? '' : 's'}`,
     filterNoneActive: 'Tout afficher',
-    filterAlwaysExcluded: 'Les pubs au top et les annonces professionnelles ne font jamais l’objet d’une notification.',
+    filterAlwaysExcluded: 'Nous n’envoyons jamais les pubs au top payantes. Un professionnel inscrit comme particulier peut quand même s’y glisser.',
     filterGlobalListsTitle: 'Vendeurs et termes bloqués',
     filterGlobalListsHint: 'Ils valent pour toutes vos recherches. Vous les gérez dans le panneau Cleanplaats.',
     filterListSellers: n => `${n} vendeur${n !== 1 ? 's' : ''}`,
@@ -1006,7 +1008,11 @@ var ALERT_FILTER_DEFS = [
     // matches (searchType "kNN", see normalizeListing() on the server). No
     // panel setting behind it: the search page has no such filter, and it is
     // opt-in, so a new alert starts with it off.
-    { key: 'removeSimilarListings', setting: null, label: () => ALERTS_TEXT.filterSimilar }
+    { key: 'removeSimilarListings', setting: null, label: () => ALERTS_TEXT.filterSimilar },
+    // Every seller registered as a business. The panel's own
+    // removePromotedListings only catches web shops, so it must not decide this
+    // one: off until someone asks for it, as on the website.
+    { key: 'removeBusinessListings', setting: null, label: () => ALERTS_TEXT.filterBusiness }
 ];
 
 // The ad-type filters chosen in the create box. Kept apart from the search
@@ -1249,7 +1255,7 @@ function readAlertFilterToggles(checkboxes, datasetKey) {
 }
 
 // The "which ads do you want" box in the create and edit views. Always open:
-// unlike the search filters it is four checkboxes, nothing to fold away.
+// unlike the search filters it is a few checkboxes, nothing to fold away.
 function buildAlertSkipBoxHtml(filters, keyAttr) {
     return `
         <div class="cleanplaats-alerts-create-filters cleanplaats-alerts-edit-skip">
