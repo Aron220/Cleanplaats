@@ -3105,6 +3105,7 @@
   }
 
   .cleanplaats-alerts-create-facet-opt {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -3617,6 +3618,8 @@
   }
 
   .cleanplaats-alerts-filter-opt {
+    /* Holds the hidden checkbox. Without it a click scrolls the whole window away. */
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
