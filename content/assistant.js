@@ -42,17 +42,26 @@ var ASSISTANT_TEXT = {
     left: count => (count === 1 ? 'Nog 1 vraag deze maand' : `Nog ${count} vragen deze maand`),
     small: 'Een computer leest mee en kan zich vergissen. Je vraag en de advertenties worden in de EU gelezen, zonder je naam of e-mailadres.',
     close: 'Sluiten',
+    hideBar: 'Verberg de zoekhulp',
+    barHidden: 'Zoekhulp verborgen. Je opent hem nu in het Cleanplaats-paneel.',
     change: 'Wijzig',
     starting: 'Even kijken wat er staat',
     reading: (done, total) => `${done} van de ${total} gelezen`,
-    readingHint: 'Hoe meer we lezen, hoe meer kleur.',
+    stageQuestion: 'We zetten je vraag om in een zoekopdracht.',
+    stageSearch: 'We halen de advertenties op.',
+    stageTitles: 'We kiezen welke het lezen waard zijn.',
+    stageCompare: 'We leggen de advertenties naast elkaar.',
     stepSearch: 'Advertenties zoeken op Marktplaats',
     stepSearched: count => `${assistantAds(count)} bekeken op ${getAlertsSiteName()}`,
     stepRead: count => (count ? `De ${count} die lijken te passen lezen we helemaal` : 'Lezen wat lijkt te passen'),
     stepChoose: 'De beste drie kiezen',
+    stepCompare: 'Met elkaar vergelijken',
     stop: 'Stop met zoeken',
     found: count => ['', 'Deze past het best', 'Deze twee passen het best', 'Deze drie passen het best'][count],
     foundFrom: count => `Uit ${assistantAds(count)}.`,
+    best: count => ['', 'Dit is de beste', 'Dit zijn de beste twee', 'Dit zijn de beste drie'][count],
+    bestFrom: (count, read) => `Uit ${assistantAds(count)}. We vergeleken er ${read} met elkaar, niet met prijzen in de winkel.`,
+    estimate: 'Onze inschatting',
     nothing: 'Vandaag staat er niets dat echt past',
     nothingClosest: count => `We bekeken ${assistantAds(count)}. Deze kwam het dichtst in de buurt.`,
     nothingAtAll: count => (count ? `We bekeken ${assistantAds(count)}.` : 'Op deze zoekopdracht staan geen advertenties.'),
@@ -187,6 +196,7 @@ function rememberAssistantAccess(me) {
     cleanplaatsAssistant.allowed = allowed;
     browserAPI.storage.local.set({ [CLEANPLAATS_ASSISTANT_KEY]: allowed });
     ensureAssistantBar();
+    updateAssistantEntry();
 }
 
 function setupAssistant() {
@@ -195,6 +205,7 @@ function setupAssistant() {
         browserAPI.storage.local.get(CLEANPLAATS_ASSISTANT_KEY, items => {
             cleanplaatsAssistant.allowed = Boolean(items?.[CLEANPLAATS_ASSISTANT_KEY]);
             ensureAssistantBar();
+            updateAssistantEntry();
             resolve();
         });
     });
@@ -205,12 +216,51 @@ function getAssistantSite() {
     return isAlertsSiteSupported() && !is2ememainLocale();
 }
 
+/* ===== In the Cleanplaats panel ===== */
+
+// The way in on every page, and the way back for who hid the bar.
+function setupAssistantEntry() {
+    const entry = document.getElementById('cleanplaats-open-assistant');
+    if (!entry) return;
+    entry.prepend(assistantSvg('svg', {
+        class: 'cleanplaats-assistant-entry-icon', viewBox: '0 0 32 21', width: 32, height: 21, 'aria-hidden': 'true'
+    }, assistantDrawing(CLEANPLAATS_ASSISTANT_HEDGEHOG.rest[0])));
+    entry.addEventListener('click', event => {
+        event.stopPropagation();
+        showAssistantAsk();
+    });
+    updateAssistantEntry();
+}
+
+function updateAssistantEntry() {
+    ['cleanplaats-open-assistant', 'cleanplaats-assistant-option'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.hidden = !cleanplaatsAssistant.allowed || !getAssistantSite();
+    });
+}
+
 /* ===== The bar above the results ===== */
+
+function setAssistantBarShown(shown) {
+    CLEANPLAATS.settings.showAssistantBar = shown;
+    const checkbox = document.getElementById('showAssistantBar');
+    if (checkbox) checkbox.checked = shown;
+    ensureAssistantBar();
+    return saveSettings().catch(error => console.error('Cleanplaats: Could not keep the assistant setting', error));
+}
+
+function hideAssistantBar() {
+    setAssistantBarShown(false);
+    showBubbleNotification(ASSISTANT_TEXT.barHidden, () => {
+        setAssistantBarShown(true);
+        clearBubbleNotification();
+    });
+}
 
 function ensureAssistantBar() {
     const existing = document.getElementById('cleanplaats-assistant-bar');
     const results = document.querySelector('.hz-Listings, .hz-ContentCards');
-    if (!cleanplaatsAssistant.allowed || !getAssistantSite() || !isSearchResultsPage()) {
+    if (!cleanplaatsAssistant.allowed || !CLEANPLAATS.settings.showAssistantBar || !getAssistantSite() || !isSearchResultsPage()) {
         existing?.remove();
         return;
     }
@@ -233,6 +283,7 @@ function ensureAssistantBar() {
     results.insertAdjacentElement('beforebegin', assistantNode('section', {
         id: 'cleanplaats-assistant-bar', class: 'cpz', 'aria-label': ASSISTANT_TEXT.name
     },
+    assistantNode('button', { type: 'button', class: 'cpz-close cpz-bar-hide', 'aria-label': ASSISTANT_TEXT.hideBar, title: ASSISTANT_TEXT.hideBar, onclick: hideAssistantBar }, assistantIcon('close')),
     assistantNode('div', { class: 'cpz-bar-top' },
         assistantNode('div', { class: 'cpz-bar-text' },
             assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.title),
@@ -338,39 +389,61 @@ function showAssistantAsk() {
 /** The reading screen. Returns what the search calls to move it along. */
 function showAssistantReading() {
     const cards = Array.from({ length: CLEANPLAATS_ASSISTANT_MAX_READ }, (_, i) =>
-        assistantSvg('g', { class: 'cpz-card', transform: `translate(${3 + i * 4} 4)` },
+        assistantSvg('g', { class: 'cpz-card', transform: `translate(${3 + i * 4} 4)`, style: `--i: ${i}` },
             assistantSvg('rect', { width: 3, height: 5, class: 'cpz-card-paper' }),
             assistantSvg('rect', { x: 0, y: 0, width: 3, height: 3, class: `cpz-card-picture cpz-tone-${i % 4}` })));
-    const title = assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.starting);
-    const steps = [ASSISTANT_TEXT.stepSearch, ASSISTANT_TEXT.stepRead(0), ASSISTANT_TEXT.stepChoose].map(text =>
-        assistantNode('li', {}, text));
-    const setStep = current => steps.forEach((step, i) => {
-        step.className = i < current ? 'cpz-done' : (i === current ? 'cpz-now' : '');
+    const title = assistantNode('h2', { class: 'cpz-title', role: 'status' }, ASSISTANT_TEXT.starting);
+    // Changes several times a second at times, so it is not read out.
+    const now = assistantNode('p', { class: 'cpz-soft cpz-reading-now' }, ASSISTANT_TEXT.stageQuestion);
+    const list = assistantNode('ol', { class: 'cpz-steps' });
+    const steps = [ASSISTANT_TEXT.stepSearch, ASSISTANT_TEXT.stepRead(0), ASSISTANT_TEXT.stepChoose].map(text => {
+        const label = assistantNode('span', {}, text);
+        list.append(assistantNode('li', {},
+            assistantNode('span', { class: 'cpz-step-mark', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => assistantNode('i'))), label));
+        return label;
     });
+    const setStep = current => steps.forEach((step, i) => {
+        step.parentElement.className = i < current ? 'cpz-done' : (i === current ? 'cpz-now' : '');
+    });
+    const scene = assistantScene('search', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('search', 22, 16));
+    // Until there is something to count, a light runs along the empty cards.
+    scene.classList.add('cpz-waiting');
 
     openAssistantPanel(
         assistantAsked(),
-        assistantScene('search', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('search', 22, 16)),
+        scene,
         assistantNode('div', { class: 'cpz-pad' },
-            assistantNode('div', { role: 'status' }, title, assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.readingHint)),
-            assistantNode('ol', { class: 'cpz-steps' }, steps),
+            assistantNode('div', {}, title, now),
+            list,
             assistantButton(ASSISTANT_TEXT.stop, 'line', 'close', { onclick: showAssistantAsk })));
-    cards.forEach(card => card.classList.add('cpz-hidden'));
     setStep(0);
 
     return {
+        planned(compares) {
+            now.textContent = ASSISTANT_TEXT.stageSearch;
+            if (compares) steps[2].textContent = ASSISTANT_TEXT.stepCompare;
+        },
         searched(count) {
             steps[0].textContent = ASSISTANT_TEXT.stepSearched(count);
+            now.textContent = ASSISTANT_TEXT.stageTitles;
             setStep(1);
         },
-        reading(done, total) {
+        opened(ad) {
+            now.textContent = ad.title;
+        },
+        reading(done, busy, total) {
+            scene.classList.remove('cpz-waiting');
             title.textContent = ASSISTANT_TEXT.reading(done, total);
             steps[1].textContent = ASSISTANT_TEXT.stepRead(total);
             cards.forEach((card, i) => {
                 card.classList.toggle('cpz-hidden', i >= total);
                 card.classList.toggle('cpz-read', i < done);
+                card.classList.toggle('cpz-busy', i >= done && i < done + busy);
             });
             if (done === total) setStep(2);
+        },
+        comparing() {
+            now.textContent = ASSISTANT_TEXT.stageCompare;
         }
     };
 }
@@ -416,6 +489,8 @@ function assistantAdCard(result) {
                         [...judged].sort((a, b) => (b.meets === 'yes') - (a.meets === 'yes')).map(({ meets }, i) =>
                             assistantNode('i', { class: meets === 'yes' ? 'cpz-block-met' : '', style: `--i: ${i}` }))),
                     ASSISTANT_TEXT.wishes(met, judged.length)) : null)),
+        result.reason ? assistantNode('p', { class: 'cpz-reason' }, assistantNode('strong', {}, `${ASSISTANT_TEXT.estimate}: `), result.reason) : null,
+        result.quotes?.length > 0 ? assistantNode('ul', { class: 'cpz-quotes' }, result.quotes.map(quote => assistantNode('li', {}, `“${quote}”`))) : null,
         facts.length > 0 ? assistantNode('ul', { class: 'cpz-facts' }, facts) : null,
         // A new tab: the three results are gone once this page is left.
         assistantNode('a', { class: 'cpz-link', href: ad.url, target: '_blank', rel: 'noopener' }, ASSISTANT_TEXT.view, assistantIcon('arrow')));
@@ -428,9 +503,11 @@ function assistantRest(outcome, shown) {
         if (missed) return `${assistantSentence(missed.wish)}: ${missed.quote ? `“${missed.quote}”` : ASSISTANT_TEXT.notMet}`;
         const unknown = result.judged.find(({ meets }) => meets === 'unknown');
         if (unknown) return `${assistantSentence(unknown.wish)}: ${unknown.price ? unknown.quote : ASSISTANT_TEXT.notSaid}`;
+        if (outcome.compared) return result.ad.price;
         return result.warning ? `${ASSISTANT_TEXT.beware}: “${result.warning}”` : ASSISTANT_TEXT.restDearer;
     };
-    const rest = outcome.results.filter(result => !shown.includes(result));
+    // In a comparison the price says more than the same line over and over.
+    const rest = outcome.results.filter(({ ad }) => !shown.some(result => result.ad === ad));
     const skipped = outcome.seen - outcome.results.length - outcome.unread;
     if (rest.length === 0 && skipped <= 0 && !outcome.unread) return null;
     return assistantNode('details', { class: 'cpz-rest' },
@@ -443,11 +520,13 @@ function assistantRest(outcome, shown) {
 }
 
 function showAssistantOutcome(outcome) {
-    const { best, closest } = rankAssistantResults(outcome.results);
+    const { best, closest } = rankAssistantResults(outcome.results, outcome.compared);
     const watch = () => watchAssistantSearch(outcome.searchParams);
     if (best.length > 0) {
         openAssistantPanel(assistantAsked(),
-            assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
+            outcome.compared
+                ? assistantHero('found', ASSISTANT_TEXT.best(best.length), ASSISTANT_TEXT.bestFrom(outcome.seen, outcome.compared.read))
+                : assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
             best.map(assistantAdCard),
             assistantRest(outcome, best),
             assistantNode('div', { class: 'cpz-pad' },
@@ -534,13 +613,14 @@ async function runAssistant(question, progress, signal) {
     const context = getAlertSearchContext();
     const plan = await assistantApi('plan', { question, pageTerm: context?.searchParams.query || '' }, signal);
     cleanplaatsAssistant.left = plan.left;
+    progress.planned(Boolean(plan.compareOn));
 
     const searchParams = assistantSearchParams(plan, context?.searchParams);
     const found = await fetchAssistantAds(searchParams, signal);
     progress.searched(found.length);
     if (found.length === 0) return { seen: 0, unread: 0, results: [], searchParams };
 
-    const wants = { id: plan.id, item: plan.item, wishes: plan.wishes };
+    const wants = { id: plan.id, item: plan.item, wishes: plan.wishes, compareOn: plan.compareOn || '' };
     const lists = [];
     for (let i = 0; i < found.length; i += CLEANPLAATS_ASSISTANT_LIST) lists.push(found.slice(i, i + CLEANPLAATS_ASSISTANT_LIST));
     const picks = await Promise.allSettled(lists.map(ads =>
@@ -553,12 +633,15 @@ async function runAssistant(question, progress, signal) {
 
     const results = [];
     let done = 0;
+    let busy = 0;
     let lastError = null;
-    progress.reading(0, chosen.length);
+    progress.reading(0, 0, chosen.length);
     const queue = [...chosen];
     await Promise.all(Array.from({ length: CLEANPLAATS_ASSISTANT_CONCURRENCY }, async () => {
         while (queue.length > 0 && !signal.aborted) {
             const ad = queue.shift();
+            progress.opened(ad);
+            progress.reading(done, ++busy, chosen.length);
             try {
                 ad.text = await fetchAssistantAdText(ad, signal);
                 const read = await assistantApi('read', { ...wants, ad: assistantAdForServer(ad) }, signal);
@@ -566,14 +649,34 @@ async function runAssistant(question, progress, signal) {
             } catch (error) {
                 lastError = error;
             }
-            progress.reading(++done, chosen.length);
+            progress.reading(++done, --busy, chosen.length);
         }
     }));
     if (chosen.length > 0 && results.length === 0) throw lastError;
 
     // In the order they were picked, whichever answered first.
     results.sort((a, b) => chosen.indexOf(a.ad) - chosen.indexOf(b.ad));
-    return { seen: found.length, unread: chosen.length - results.length, results, searchParams };
+    if (wants.compareOn) progress.comparing();
+    const compared = wants.compareOn ? await compareAssistantResults(results, wants, signal) : null;
+    return { seen: found.length, unread: chosen.length - results.length, results, searchParams, compared };
+}
+
+/**
+ * "The best value for money" is in no advertisement: that takes laying them
+ * side by side. Only what goes against no wish takes part. Without an answer
+ * the usual order holds.
+ */
+async function compareAssistantResults(results, wants, signal) {
+    const candidates = results.filter(result => result.rightItem && result.missed === 0);
+    if (candidates.length < 2) return null;
+    try {
+        const { best } = await assistantApi('compare', { ...wants, ads: candidates.map(({ ad }) => assistantAdForServer(ad)) }, signal);
+        return best.length > 0 ? { best, read: candidates.length } : null;
+    } catch (error) {
+        if (signal.aborted) throw error;
+        console.error('Cleanplaats: Comparing the ads failed', error);
+        return null;
+    }
 }
 
 /**
@@ -689,9 +792,13 @@ function judgeAssistantAd(ad, plan, read) {
 /**
  * The best three that go against nothing you asked: most wishes met first, then
  * without a drawback before with one, then the cheapest. Without any, the one
- * that came closest.
+ * that came closest. After a comparison (compareAssistantResults) its order counts.
  */
-function rankAssistantResults(results) {
+function rankAssistantResults(results, compared = null) {
+    if (compared) {
+        const best = compared.best.map(({ id, reason, quotes }) => ({ ...results.find(({ ad }) => ad.id === id), reason, quotes }));
+        return { best, closest: null };
+    }
     const order = (a, b) => a.missed - b.missed || b.met - a.met
         || Boolean(a.warning) - Boolean(b.warning) || (a.ad.cents ?? Infinity) - (b.ad.cents ?? Infinity) || 0;
     const right = results.filter(result => result.rightItem).sort(order);

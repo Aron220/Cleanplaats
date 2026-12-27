@@ -93,3 +93,10 @@ test('names the closest one when nothing fits, and nothing when all are somethin
     assert.equal(rankAssistantResults([other, no]).closest.ad.id, 'no');
     assert.equal(rankAssistantResults([other]).closest, null);
 });
+
+test('after a comparison its order counts, with its reasons', () => {
+    const { judgeAssistantAd, rankAssistantResults } = load();
+    const results = ['a', 'b', 'c'].map(id => judgeAssistantAd({ id, cents: 100, price: '' }, plan(), read('yes')));
+    const { best } = rankAssistantResults(results, { read: 3, best: [{ id: 'c', reason: 'Nieuwer', quotes: ['i5'] }, { id: 'a', reason: '', quotes: [] }] });
+    assert.deepEqual(plain(best.map(({ ad, reason }) => [ad.id, reason])), [['c', 'Nieuwer'], ['a', '']]);
+});

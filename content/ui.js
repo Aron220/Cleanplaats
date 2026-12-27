@@ -361,6 +361,7 @@ function createControlPanel() {
             <div class="cleanplaats-panel-views" id="cleanplaats-panel-views">
             <div class="cleanplaats-panel-view" id="cleanplaats-view-filters">
                 ${getAlertsPromoHtml(panelText)}
+                <button id="cleanplaats-open-assistant" class="cleanplaats-button secondary cleanplaats-panel-nav-button" type="button" hidden><span class="cleanplaats-row-label">${ASSISTANT_TEXT.name}</span></button>
                 <div class="cleanplaats-options">
                     <div class="cleanplaats-section-title">${panelText.optionsTitle}</div>
                     <div class="cleanplaats-option">
@@ -564,6 +565,16 @@ function createControlPanel() {
                         <label for="expandPanelOnPageLoad" class="cleanplaats-option-label">
                             <span class="cleanplaats-option-label-text">${panelText.expandPanelOnPageLoadLabel}</span>
                             <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.expandPanelOnPageLoadTooltip}">?</span>
+                        </label>
+                    </div>
+                    <div class="cleanplaats-option cleanplaats-option-preference" id="cleanplaats-assistant-option" hidden>
+                        <label class="cleanplaats-switch">
+                            <input type="checkbox" id="showAssistantBar" ${CLEANPLAATS.settings.showAssistantBar ? 'checked' : ''}>
+                            <span class="cleanplaats-switch-slider"></span>
+                        </label>
+                        <label for="showAssistantBar" class="cleanplaats-option-label">
+                            <span class="cleanplaats-option-label-text">${panelText.assistantBarLabel}</span>
+                            <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.assistantBarTooltip}">?</span>
                         </label>
                     </div>
                     <div class="cleanplaats-option cleanplaats-option-preference">
@@ -913,7 +924,7 @@ function setupGlobalTooltip() {
 
 // Each of these is both a settings key and the id of its checkbox.
 var CLEANPLAATS_PANEL_CHECKBOX_SETTINGS = ['removeTopAds', 'removeDagtoppers', 'removePromotedListings',
-    'removeOpvalStickers', 'removeReservedListings', 'removeListingsWithBids', 'expandPanelOnPageLoad', 'showUpdatePopups', 'showViewedListingsIndicator', 'removeFavoriteRelatedAds', 'sellerAgeWarningEnabled', 'sellerVerificationPanelEnabled'];
+    'removeOpvalStickers', 'removeReservedListings', 'removeListingsWithBids', 'expandPanelOnPageLoad', 'showUpdatePopups', 'showAssistantBar', 'showViewedListingsIndicator', 'removeFavoriteRelatedAds', 'sellerAgeWarningEnabled', 'sellerVerificationPanelEnabled'];
 
 // The panel is rendered from the settings once, at page load. When another tab
 // changes them this brings the controls in line, so the next click here does
@@ -1176,6 +1187,8 @@ function setupEventListeners() {
         setActivePanelView('preferences');
     });
 
+    setupAssistantEntry();
+
     backToFiltersButton?.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -1252,6 +1265,12 @@ function handleCheckboxChange(event) {
             }
 
             if (setting === 'expandPanelOnPageLoad' || setting === 'showUpdatePopups') {
+                showSettingFeedback();
+                return;
+            }
+
+            if (setting === 'showAssistantBar') {
+                ensureAssistantBar();
                 showSettingFeedback();
                 return;
             }

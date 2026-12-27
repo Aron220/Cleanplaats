@@ -811,6 +811,8 @@ function getPanelLocaleText() {
                 ? `Paramètres importés, ${added} ${added === 1 ? 'blocage ajouté' : 'blocages ajoutés'}.`
                 : 'Paramètres importés.',
             settingsImportFailedToast: 'Cleanplaats ne peut pas lire ce fichier. Choisissez un fichier créé avec Exporter.',
+            assistantBarLabel: 'Aide à la recherche',
+            assistantBarTooltip: "Affiche l'aide à la recherche au-dessus des résultats.",
             showUpdatePopupsLabel: 'Afficher les notifications de mise à jour',
             showUpdatePopupsTooltip: "Affiche une fenêtre 'Quoi de neuf ?' après une mise à jour de Cleanplaats.",
             updatePopupDontShowAgainLabel: 'Ne plus afficher ceci lors des prochaines mises à jour',
@@ -1082,6 +1084,8 @@ function getPanelLocaleText() {
             ? `Instellingen geïmporteerd, ${added} ${added === 1 ? 'blokkade' : 'blokkades'} toegevoegd.`
             : 'Instellingen geïmporteerd.',
         settingsImportFailedToast: 'Dit bestand kan Cleanplaats niet lezen. Kies een bestand dat je met Exporteren hebt gemaakt.',
+        assistantBarLabel: 'Zoekhulp boven resultaten',
+        assistantBarTooltip: 'Toont de balk van de zoekhulp boven je zoekresultaten. Staat dit uit, dan open je de zoekhulp nog steeds bovenin dit paneel.',
         showUpdatePopupsLabel: 'Toon updatemeldingen',
         showUpdatePopupsTooltip: "Toon na een update van Cleanplaats een 'Wat is er nieuw?'-pop-up.",
         updatePopupDontShowAgainLabel: 'Laat dit niet meer zien bij volgende updates',
@@ -1288,6 +1292,7 @@ var CLEANPLAATS = {
         resultsPerPage: 30,
         defaultSortMode: 'standard',
         expandPanelOnPageLoad: false,
+        showAssistantBar: true,
         showUpdatePopups: true,
         totalActionsCount: 0,
         donationNudgeDismissedAt: 0,

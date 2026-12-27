@@ -30,7 +30,8 @@ var CLEANPLAATS_EXPORT_SCALAR_KEYS = [
     'resultsPerPage',
     'defaultSortMode',
     'expandPanelOnPageLoad',
-    'showUpdatePopups'
+    'showUpdatePopups',
+    'showAssistantBar'
 ];
 
 var CLEANPLAATS_EXPORT_LIST_KEYS = [

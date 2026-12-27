@@ -211,6 +211,7 @@ html.cleanplaats-dark-mode .cpz {
 /* ===== The bar ===== */
 
 #cleanplaats-assistant-bar {
+    position: relative;
     margin: 0 0 16px;
     overflow: hidden;
     border: 1px solid var(--cpz-edge);
@@ -219,19 +220,29 @@ html.cleanplaats-dark-mode .cpz {
 }
 
 .cpz .cpz-bar-top {
+    --cpz-block: 4px;
     display: flex;
+    /* The shelf of the drawing, over the full width. */
+    background: linear-gradient(to top, #6f3a24 calc(2 * var(--cpz-block)), #8c4a2a 0 calc(3 * var(--cpz-block)), transparent 0);
 }
 
 .cpz .cpz-bar-text {
     flex: 1;
     align-self: center;
-    padding: 20px 24px;
+    padding: 20px 24px 32px;
 }
 
 .cpz .cpz-bar-scene {
     flex: none;
     align-self: flex-end;
     width: 288px;
+    margin-right: 48px;
+}
+
+.cpz .cpz-bar-hide {
+    position: absolute;
+    top: 0;
+    right: 0;
 }
 
 .cpz .cpz-bar-form {
@@ -256,16 +267,14 @@ html.cleanplaats-dark-mode .cpz {
     opacity: 1;
 }
 
-.cpz .cpz-ask textarea {
-    position: relative;
-}
-
-.cpz .cpz-ask textarea:focus-visible {
-    z-index: 1;
-}
-
-.cpz .cpz-bar-form :is(input, button):focus-visible {
+.cpz .cpz-bar-form .cpz-button:focus-visible {
     outline-offset: -3px;
+}
+
+/* The caret already shows where you type, so a darker edge is enough. */
+.cpz :is(input, textarea):focus-visible {
+    outline: 2px solid var(--cpz-ink);
+    outline-offset: -2px;
 }
 
 .cpz .cpz-bar-form .cpz-button {
@@ -280,7 +289,8 @@ html.cleanplaats-dark-mode .cpz {
 }
 
 @media (max-width: 700px) {
-    .cpz .cpz-bar-text { padding: 14px 16px; }
+    .cpz .cpz-bar-top { --cpz-block: 2px; }
+    .cpz .cpz-bar-text { padding: 14px 0 20px 16px; }
     .cpz .cpz-bar-text .cpz-title { font-size: 22px; }
     .cpz .cpz-bar-text .cpz-soft,
     .cpz .cpz-bar-form { display: none; }
@@ -338,6 +348,8 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--cpz-line) transparent;
 }
 
 .cpz .cpz-asked {
@@ -431,6 +443,25 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 
 /* Reading: every small card is one advertisement, and gets its colour once read. */
 
+.cpz .cpz-reading-now {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cpz .cpz-waiting .cpz-card-paper { animation: cpz-wave 1.8s calc(var(--i) * 100ms) infinite step-end; }
+.cpz .cpz-busy .cpz-card-paper { animation: cpz-busy 0.8s calc(var(--i) * -200ms) infinite step-end; }
+
+@keyframes cpz-wave {
+    0% { fill: var(--cpz-orange-lit); }
+    17%, 100% { fill: var(--cpz-wall-dim); }
+}
+
+@keyframes cpz-busy {
+    0% { fill: #fffaf5; }
+    50%, 100% { fill: var(--cpz-orange-lit); }
+}
+
 .cpz .cpz-hidden { visibility: hidden; }
 .cpz .cpz-card-paper { fill: var(--cpz-wall-dim); }
 .cpz .cpz-card-picture { fill: none; }
@@ -441,26 +472,45 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 .cpz .cpz-read .cpz-tone-3 { fill: #7fb09b; }
 
 .cpz .cpz-steps li {
-    position: relative;
-    padding: 12px 0 12px 30px;
+    display: flex;
+    gap: 14px;
+    padding: 12px 0;
     border-top: 1px solid var(--cpz-line);
     color: var(--cpz-soft);
 }
 
-.cpz .cpz-steps li::before {
-    content: '';
-    position: absolute;
-    top: 16px;
-    left: 0;
+.cpz .cpz-step-mark {
+    flex: none;
+    display: grid;
+    grid-template-columns: 6px 6px;
+    place-content: center;
     width: 16px;
     height: 16px;
+    margin-top: 4px;
     border: 2px solid var(--cpz-edge);
 }
 
+.cpz .cpz-steps i { height: 6px; }
 .cpz .cpz-steps .cpz-done { color: var(--cpz-ink); }
-.cpz .cpz-steps .cpz-done::before { border-color: var(--cpz-yes); background: var(--cpz-yes); }
+.cpz .cpz-done .cpz-step-mark { border-color: var(--cpz-yes); background: var(--cpz-yes); }
+
+/* Busy: one block walks round the square. */
 .cpz .cpz-steps .cpz-now { color: var(--cpz-ink); font-weight: 600; }
-.cpz .cpz-steps .cpz-now::before { border-color: var(--cpz-ink); background: var(--cpz-orange); }
+.cpz .cpz-now .cpz-step-mark { grid-template-columns: 8px 8px; border: 0; }
+.cpz .cpz-now i {
+    height: 8px;
+    background: var(--cpz-wall);
+    animation: cpz-walk 0.8s infinite step-end;
+}
+.cpz .cpz-now i:nth-child(1) { background: var(--cpz-orange); }
+.cpz .cpz-now i:nth-child(2) { animation-delay: -0.6s; }
+.cpz .cpz-now i:nth-child(4) { animation-delay: -0.4s; }
+.cpz .cpz-now i:nth-child(3) { animation-delay: -0.2s; }
+
+@keyframes cpz-walk {
+    0% { background: var(--cpz-orange); }
+    25%, 100% { background: var(--cpz-wall); }
+}
 
 /* Results */
 
@@ -568,6 +618,23 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     animation: cpz-hop 0.4s calc(var(--i) * 80ms) step-end;
 }
 
+.cpz .cpz-reason {
+    font-size: 15px;
+}
+
+.cpz .cpz-quotes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.cpz .cpz-quotes li {
+    padding: 2px 8px;
+    background: var(--cpz-mist);
+    overflow-wrap: anywhere;
+}
+
 .cpz .cpz-facts {
     display: flex;
     flex-direction: column;
@@ -632,4 +699,24 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
         animation: none !important;
         transition: none !important;
     }
+}
+
+/* The entry in the Cleanplaats panel, which has its own style. */
+#cleanplaats-open-assistant {
+    margin: 0 0 14px;
+    justify-content: flex-start;
+}
+
+#cleanplaats-open-assistant::after {
+    margin-left: auto;
+}
+
+#cleanplaats-open-assistant[hidden],
+#cleanplaats-assistant-option[hidden] {
+    display: none !important;
+}
+
+.cleanplaats-assistant-entry-icon {
+    flex: none;
+    shape-rendering: crispEdges;
 }
