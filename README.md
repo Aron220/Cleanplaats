@@ -12,6 +12,8 @@
 
 Cleanplaats is een browserextensie voor [Marktplaats](https://www.marktplaats.nl/), [2dehands](https://www.2dehands.be/) en [2ememain](https://www.2ememain.be/). Jij bepaalt wat een zoekpagina je mag laten zien: geen topadvertenties, dagtoppers, winkels of opvalstickers meer, alleen de advertenties waarvoor je kwam.
 
+Meer uitleg staat op [cleanplaats.com](https://www.cleanplaats.com/extensie). Daar kun je ook zonder extensie [een melding instellen voor nieuwe advertenties](https://www.cleanplaats.com/).
+
 *Hierboven: echte zoekresultaten voor "thinkpad" op 20 oktober 2026. Links zijn de betaalde plaatsingen en bedrijfsadvertenties voor de duidelijkheid rood omlijnd. Op de eerste pagina van "lego" was die dag zelfs elke advertentie betaald.*
 
 ## Wat doet Cleanplaats?
