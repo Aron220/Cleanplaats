@@ -223,7 +223,7 @@ function assistantWantsLessMotion() {
 /**
  * Lets the hedgehog of a scene change its mood. It finishes the movement it is
  * in first, so it never jumps from the middle of one thing into another. Who
- * clicks it gets a wave.
+ * clicks it gets a small sign of life back.
  */
 function directAssistantHedgehog(scene, mood) {
     const hedgehog = scene.querySelector('.cpz-hedgehog');
@@ -257,7 +257,7 @@ function directAssistantHedgehog(scene, mood) {
             if (atOnce) turn();
         }
     };
-    hedgehog.addEventListener('click', () => director.once('wave', true));
+    hedgehog.addEventListener('click', () => director.once('hello', true));
     return director;
 }
 
@@ -276,12 +276,14 @@ function livenAssistantScene(scene, field) {
                     hedgehog.keep('sleep');
                     return;
                 }
-                hedgehog.once(['leaf', 'snack', 'yawn'][idles++ % 3]);
+                hedgehog.once(['leaf', 'snack'][idles++ % 2]);
             }
             wait();
         }, CLEANPLAATS_ASSISTANT_IDLE_MS);
     };
     const wake = () => {
+        // Someone is there again: it wakes up at once, not after its dream.
+        if (idles === CLEANPLAATS_ASSISTANT_IDLES_AWAKE) hedgehog.once('hello', true);
         idles = 0;
         hedgehog.keep('rest');
         wait();
@@ -682,7 +684,6 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
     });
     const scene = assistantScene('think', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('think', 22, 16));
     const hedgehog = directAssistantHedgehog(scene, 'think');
-    let cheeredAt = 0;
     // Until there is something to count, a light runs along the empty cards.
     scene.classList.add('cpz-waiting');
 
@@ -721,12 +722,6 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
             });
             if (done === total) setStep(2);
         },
-        fits() {
-            // Not at every one, or it would do nothing but cheer.
-            if (Date.now() - cheeredAt < 5000) return;
-            cheeredAt = Date.now();
-            hedgehog.once('found');
-        },
         comparing() {
             hedgehog.keep('compare');
             now.textContent = ASSISTANT_TEXT.stageCompare;
@@ -737,8 +732,8 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
 function assistantHero(mood, title, text) {
     const scene = assistantScene(mood, mood === 'failed' ? 38 : 32, 21, assistantHedgehog(mood));
     const hedgehog = directAssistantHedgehog(scene, mood);
-    // Enough cheering after a few hops: then there are ads to read.
-    if (mood === 'found') setTimeout(() => hedgehog.keep('proud'), 3000);
+    // One small hop, and then it lets you read.
+    if (mood === 'found') hedgehog.keep('proud');
     return assistantNode('div', { class: `cpz-hero cpz-hero-${mood}` },
         assistantNode('div', {},
             assistantNode('h2', { class: 'cpz-title', role: 'status' }, title),
@@ -1035,9 +1030,7 @@ async function runAssistant(session, change, progress, signal) {
             progress.opened(ad);
             progress.reading(done, ++busy, chosen.length);
             try {
-                const result = judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal));
-                results.push(result);
-                if (result.rightItem && result.missed === 0 && result.met > 0) progress.fits();
+                results.push(judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal)));
             } catch (error) {
                 lastError = error;
             }
