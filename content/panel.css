@@ -8,7 +8,9 @@
 
 #cleanplaats-panel,
 #cleanplaats-onboarding,
-#cleanplaats-update-popup {
+#cleanplaats-update-popup,
+.cleanplaats-alerts-overlay,
+.cleanplaats-alerts-walk-bubble {
     --cpp-ink: #33231f;
     --cpp-soft: #6b5349;
     --cpp-paper: #fffaf5;
@@ -19,13 +21,17 @@
     --cpp-edge: #a08d83;
     --cpp-pine: #1f5e4b;
     --cpp-on-pine: #ffffff;
+    --cpp-pine-tint: #e2efe5;
+    --cpp-accent: #8a460c;
+    --cpp-danger: #a63220;
+    --cpp-danger-tint: #fbe5de;
     --cpp-thumb: #ffffff;
     --cpp-display: 'Cleanplaats Display', 'Cleanplaats Text', system-ui, sans-serif;
     --cpp-text: 'Cleanplaats Text', system-ui, sans-serif;
 }
 
 #cleanplaats-panel.cleanplaats-dark-mode,
-html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup) {
+html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, .cleanplaats-alerts-overlay, .cleanplaats-alerts-walk-bubble) {
     --cpp-ink: #fdf0e4;
     --cpp-soft: #d9bfac;
     --cpp-paper: #2f2122;
@@ -36,6 +42,10 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     --cpp-edge: #a68d83;
     --cpp-pine: #8fcbb3;
     --cpp-on-pine: #2f2122;
+    --cpp-pine-tint: #36443b;
+    --cpp-accent: #fabd7c;
+    --cpp-danger: #ffb3a1;
+    --cpp-danger-tint: #57302b;
     --cpp-thumb: #5f4a47;
 }
 
