@@ -110,7 +110,7 @@ function showUpdatePopup(version) {
         </div>
     `);
 
-    popup.querySelector('.cleanplaats-info-header').append(panelScene(assistantHedgehog('found')));
+    popup.querySelector('.cleanplaats-info-header').append(panelScene(assistantHedgehog('proud')));
 
     const closePopup = () => {
         popup.classList.remove('cleanplaats-info-overlay--visible');

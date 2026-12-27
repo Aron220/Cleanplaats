@@ -54,6 +54,13 @@ var CLEANPLAATS_ASSISTANT_HEDGEHOG = {
         [['body', 0, 0], ['stepA', 0, 0], ['face', 0, 0], ['think', 25, 7], ['think', 28, 4]],
         [['body', 0, 0], ['stepA', 0, 0], ['face', 0, 0], ['think', 25, 7], ['think', 28, 4], ['think', 28, 0]]
     ],
+    // The search without the slips: for the small panel, where nobody asked yet.
+    sniff: [
+        [['body', 0, 0], ['stepA', 0, 0], ['down', 0, 1]],
+        [['body', 0, 0], ['stepB', 0, 0], ['down', 0, 2]],
+        [['body', 0, 0], ['stepA', 0, 0], ['down', 0, 1]],
+        [['body', 0, 0], ['stepB', 0, 0], ['down', 0, 2]]
+    ],
     search: [
         [['slip', 26, 18], ['body', 0, 0], ['stepA', 0, 0], ['down', 0, 1], ['slip', 5, 5], ['slip', 10, 4]],
         [['slip', 23, 18], ['body', 0, 0], ['stepB', 0, 0], ['down', 0, 2], ['slip', 5, 6], ['slip', 10, 5]],
