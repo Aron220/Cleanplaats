@@ -317,6 +317,43 @@ html.cleanplaats-dark-mode .cpz {
     .cpz .cpz-bar-open { display: flex; }
 }
 
+.cpz .cpz-last {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    font-size: 15px;
+}
+
+.cpz .cpz-last p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cpz .cpz-last .cpz-soft {
+    display: block;
+    font-size: 14px;
+}
+
+.cpz .cpz-last .cpz-link {
+    flex: none;
+    min-height: 44px;
+}
+
+#cleanplaats-assistant-bar .cpz-last {
+    padding: 8px 20px;
+    border-top: 1px solid var(--cpz-line);
+    background: var(--cpz-card);
+}
+
+.cpz .cpz-searched-at {
+    padding-top: 4px;
+    font-size: 14px;
+    font-weight: 400;
+}
+
 /* ===== The panel ===== */
 
 /* Our own bubble would lie on top of it. */
