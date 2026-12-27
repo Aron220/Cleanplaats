@@ -150,3 +150,11 @@ test('has every part and a text for every mood of the hedgehog', () => {
     });
     Object.keys(context.ASSISTANT_TEXT.hedgehog).forEach(mood => assert.ok(context.CLEANPLAATS_ASSISTANT_HEDGEHOG[mood], mood));
 });
+
+test('says where every ad went, in numbers that add up', () => {
+    const { assistantRestCounts } = load();
+    const results = Array.from({ length: 16 }, (_, id) => ({ ad: { id } }));
+    const counts = plain(assistantRestCounts({ seen: 122, unread: 1, results }, results.slice(0, 3)));
+    assert.deepEqual(counts, { found: 122, skipped: 105, unread: 1, read: 13, shown: 3 });
+    assert.equal(counts.skipped + counts.unread + counts.read + counts.shown, counts.found);
+});

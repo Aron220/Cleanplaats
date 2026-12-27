@@ -807,7 +807,7 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 .cpz .cpz-rest summary::-webkit-details-marker { display: none; }
 .cpz .cpz-rest[open] .cpz-icon { transform: scaleY(-1); }
 
-.cpz .cpz-rest li {
+.cpz .cpz-rest ul:not(.cpz-counts) li {
     display: flex;
     flex-direction: column;
     padding: 10px 0;
@@ -820,8 +820,42 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 }
 
 .cpz .cpz-rest > p {
-    padding: 10px 0 16px;
+    padding: 12px 0 6px;
     border-top: 1px solid var(--cpz-line);
+}
+
+.cpz .cpz-counts {
+    padding: 0 0 18px;
+}
+
+.cpz .cpz-counts li {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 3px 0;
+}
+
+/* The numbers line up on their last digit, as in a sum. */
+.cpz .cpz-counts strong {
+    flex: none;
+    min-width: 3ch;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.cpz .cpz-counts li:last-child {
+    color: var(--cpz-yes);
+}
+
+.cpz .cpz-rest-title {
+    padding: 0 0 8px;
+    font-weight: 600;
+}
+
+.cpz .cpz-rest-more {
+    min-height: 44px;
+    margin-bottom: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

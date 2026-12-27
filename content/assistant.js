@@ -39,6 +39,9 @@ var CLEANPLAATS_ASSISTANT_MAX_QUESTION = 300;
 // The server allows about this many rounds per question; see CALLS_PER_QUESTION.
 var CLEANPLAATS_ASSISTANT_MAX_CHANGES = 4;
 
+// So many of the ads that dropped out are shown right away.
+var CLEANPLAATS_ASSISTANT_CLOSEST = 3;
+
 // The waiting hedgehog does something small this often, and falls asleep when
 // nobody has done anything after a few of those.
 var CLEANPLAATS_ASSISTANT_IDLE_MS = 16 * 1000;
@@ -111,10 +114,18 @@ var ASSISTANT_TEXT = {
     beware: 'Let op',
     view: 'Bekijk advertentie',
     rest: 'Waarom de rest afviel',
-    restOther: count => `${assistantAds(count)} lazen we niet helemaal: aan de titel en het begin van de tekst zagen we dat andere beter pasten.`,
+    restFrom: count => (count === 1 ? 'We vonden 1 advertentie:' : `We vonden ${count} advertenties:`),
+    restSkipped: count => `${count === 1 ? 'viel' : 'vielen'} meteen af op titel en eerste regels`,
+    restUnread: count => `${count === 1 ? 'kon' : 'konden'} we niet openen`,
+    restRead: count => `${count === 1 ? 'viel' : 'vielen'} af toen we de hele tekst lazen`,
+    restBest: count => `${count === 1 ? 'past' : 'passen'} het best`,
+    restNearest: () => 'kwam het dichtst in de buurt',
+    restClosest: count => (count === 1 ? 'Deze kwam in de buurt' : 'Deze kwamen het dichtst in de buurt'),
+    restNext: 'Daarna kwam',
+    restAll: count => `Toon de andere ${count}`,
     restWrong: 'Is iets anders dan je zoekt',
     restDearer: 'Past ook, maar is duurder',
-    unread: count => `${assistantAds(count)} konden we niet lezen.`,
+    restCompared: price => `${price}. Past ook, maar we vonden andere beter.`,
     watch: 'Houd nieuwe in de gaten',
     watchTitle: 'Zullen wij blijven kijken?',
     watchBody: 'Je krijgt een bericht zodra er iets nieuws op deze zoekopdracht komt. De eisen controleer je dan nog zelf.',
@@ -777,27 +788,62 @@ function assistantAdCard(result) {
         assistantNode('a', { class: 'cpz-link', href: ad.url, target: '_blank', rel: 'noopener' }, ASSISTANT_TEXT.view, assistantIcon('arrow')));
 }
 
-function assistantRest(outcome, shown) {
+/** How many ads went where. The numbers add up to everything that was found. */
+function assistantRestCounts(outcome, shown) {
+    const read = outcome.results.length - shown.length;
+    return {
+        found: outcome.seen,
+        skipped: outcome.seen - outcome.results.length - outcome.unread,
+        unread: outcome.unread,
+        read,
+        shown: shown.length
+    };
+}
+
+/** "Waarom de rest afviel": first the answer, then the ads that came closest, the others on request. */
+function assistantRest(outcome, shown, isBest) {
     const why = result => {
+        const dropped = outcome.dropped.find(({ ad }) => ad.id === result.ad.id);
+        if (dropped) return assistantSentence(dropped.reason);
         if (!result.rightItem) return ASSISTANT_TEXT.restWrong;
         const missed = result.judged.find(({ meets }) => meets === 'no');
         if (missed) return `${assistantSentence(missed.wish)}: ${missed.quote ? `“${missed.quote}”` : ASSISTANT_TEXT.notMet}`;
         const unknown = result.judged.find(({ meets }) => meets === 'unknown');
         if (unknown) return `${assistantSentence(unknown.wish)}: ${unknown.price ? unknown.quote : ASSISTANT_TEXT.notSaid}`;
-        if (outcome.compared) return result.ad.price;
+        if (outcome.compared) return ASSISTANT_TEXT.restCompared(result.ad.price);
         return result.warning ? `${ASSISTANT_TEXT.beware}: “${result.warning}”` : ASSISTANT_TEXT.restDearer;
     };
-    // In a comparison the price says more than the same line over and over.
-    const rest = outcome.results.filter(({ ad }) => !shown.some(result => result.ad === ad));
-    const skipped = outcome.seen - outcome.results.length - outcome.unread;
-    if (rest.length === 0 && skipped <= 0 && !outcome.unread) return null;
+    const counts = assistantRestCounts(outcome, shown);
+    if (counts.skipped + counts.unread + counts.read <= 0) return null;
+    const rest = outcome.results.filter(({ ad }) => !shown.some(result => result.ad === ad))
+        .sort((a, b) => b.rightItem - a.rightItem || a.missed - b.missed || b.met - a.met);
+    const row = (count, text) => (count > 0 ? assistantNode('li', {}, assistantNode('strong', {}, String(count)), assistantNode('span', {}, text(count))) : null);
+    const item = result => assistantNode('li', {},
+        assistantNode('a', { href: result.ad.url, target: '_blank', rel: 'noopener' }, result.ad.title),
+        assistantNode('span', { class: 'cpz-soft' }, why(result)));
+    // A button for one more ad is no shorter than that ad.
+    const first = rest.length <= CLEANPLAATS_ASSISTANT_CLOSEST + 1 ? rest.length : CLEANPLAATS_ASSISTANT_CLOSEST;
+    const list = assistantNode('ul', { class: 'cpz-rest-ads' }, rest.slice(0, first).map(item));
+    const more = first < rest.length ? assistantNode('button', {
+        type: 'button', class: 'cpz-link cpz-rest-more',
+        onclick: () => {
+            const others = rest.slice(first).map(item);
+            list.append(...others);
+            more.remove();
+            others[0].querySelector('a').focus({ preventScroll: true });
+        }
+    }, ASSISTANT_TEXT.restAll(rest.length - first)) : null;
     return assistantNode('details', { class: 'cpz-rest' },
         assistantNode('summary', {}, ASSISTANT_TEXT.rest, assistantIcon('down')),
-        assistantNode('ul', {}, rest.map(result => assistantNode('li', {},
-            assistantNode('a', { href: result.ad.url, target: '_blank', rel: 'noopener' }, result.ad.title),
-            assistantNode('span', { class: 'cpz-soft' }, why(result))))),
-        skipped > 0 ? assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.restOther(skipped)) : null,
-        outcome.unread ? assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.unread(outcome.unread)) : null);
+        assistantNode('p', {}, ASSISTANT_TEXT.restFrom(counts.found)),
+        assistantNode('ul', { class: 'cpz-counts' },
+            row(counts.skipped, ASSISTANT_TEXT.restSkipped),
+            row(counts.unread, ASSISTANT_TEXT.restUnread),
+            row(counts.read, ASSISTANT_TEXT.restRead),
+            row(counts.shown, isBest ? ASSISTANT_TEXT.restBest : ASSISTANT_TEXT.restNearest)),
+        rest.length > 0 ? assistantNode('h3', { class: 'cpz-rest-title' }, isBest ? ASSISTANT_TEXT.restClosest(first) : ASSISTANT_TEXT.restNext) : null,
+        rest.length > 0 ? list : null,
+        more);
 }
 
 function showAssistantOutcome(outcome, session, problem) {
@@ -815,7 +861,7 @@ function showAssistantOutcome(outcome, session, problem) {
             assistantDropped(outcome),
             best.map(assistantAdCard),
             form,
-            assistantRest(outcome, best),
+            assistantRest(outcome, best, true),
             assistantHow(),
             assistantNode('div', { class: 'cpz-pad' },
                 assistantButton(ASSISTANT_TEXT.watch, 'line', 'bell', { onclick: watch }), assistantSmallPrint()));
@@ -825,7 +871,7 @@ function showAssistantOutcome(outcome, session, problem) {
             assistantDropped(outcome),
             closest ? assistantAdCard(closest) : null,
             form,
-            assistantRest(outcome, closest ? [closest] : []),
+            assistantRest(outcome, closest ? [closest] : [], false),
             assistantHow(),
             assistantNode('div', { class: 'cpz-pad' },
                 assistantNode('div', {},
@@ -1005,7 +1051,8 @@ async function runAssistant(session, change, progress, signal) {
     if (wants.compareOn) progress.comparing();
     const compared = wants.compareOn ? await compareAssistantResults(results, wants, keep, signal) : null;
     return {
-        plan, seen: found.length, unread: chosen.length - results.length, results, searchParams, compared,
+        // Without the ones already shown, when the user asked for others.
+        plan, seen: byId.size, unread: chosen.length - results.length, results, searchParams, compared,
         dropped: droppedAssistantAds(results, compared, keep)
     };
 }
