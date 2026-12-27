@@ -61,6 +61,7 @@
         "js": [
           "purify.min.js",
           "content/shared.js",
+          "content/panel-box.js",
           "content/theme.js",
           "content/storage.js",
           "content/notifications.js",

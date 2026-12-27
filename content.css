@@ -217,6 +217,10 @@
 
 
   @media (prefers-reduced-motion: reduce) {
+    .cleanplaats-panel,
+    .cleanplaats-panel.collapsed.collapsed-ready,
+    .cleanplaats-header,
+    .cleanplaats-content,
     .cleanplaats-panel-views,
     .cleanplaats-panel-view,
     .cleanplaats-panel-view.active {
@@ -829,6 +833,12 @@
   .cleanplaats-toast-undo:focus-visible {
     outline: 2px solid #8cc8ff;
     outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cleanplaats-blacklist-toast {
+      transition: none;
+    }
   }
 
   @media (pointer: coarse) {

@@ -77,23 +77,6 @@ var cleanplaatsStorageSyncRegistered = false;
 var notificationTimeout;
 var notificationVisible = false;
 
-function getReviewCTAConfig() {
-    const runtimeUrl = browserAPI?.runtime?.getURL ? browserAPI.runtime.getURL('') : '';
-    const isFirefox = runtimeUrl.startsWith('moz-extension://') || navigator.userAgent.includes('Firefox');
-
-    if (isFirefox) {
-        return {
-            linkLabel: 'Firefox Add-ons',
-            url: 'https://addons.mozilla.org/nl/firefox/addon/cleanplaats-marktplaats-filter/reviews/'
-        };
-    }
-
-    return {
-        linkLabel: 'Chrome Web Store',
-        url: 'https://chromewebstore.google.com/detail/cleanplaats-marktplaats-z/peebdbeclpkljmfocjifjpjlngfpfhjp/reviews'
-    };
-}
-
 function is2ememainLocale() {
     return location.hostname.includes('2ememain.be');
 }
