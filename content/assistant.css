@@ -362,9 +362,16 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     font-size: 15px;
 }
 
-.cpz .cpz-asked p {
+.cpz .cpz-asked > div {
     flex: 1;
     min-width: 0;
+}
+
+.cpz .cpz-change-said {
+    font-weight: 600;
+}
+
+.cpz .cpz-asked p {
     overflow-wrap: anywhere;
 }
 
@@ -532,6 +539,101 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     flex: none;
     width: 128px;
     background: none;
+}
+
+.cpz .cpz-label {
+    padding: 2px 8px;
+    color: #fffaf5;
+    background: #1f5e4b;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.cpz .cpz-dropped {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-mist);
+    font-size: 15px;
+}
+
+.cpz .cpz-dropped h3 {
+    font-weight: 600;
+}
+
+.cpz .cpz-dropped li {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+}
+
+.cpz .cpz-dropped strong {
+    font-weight: 600;
+}
+
+/* Going on after the results */
+
+.cpz .cpz-change {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-wall);
+}
+
+.cpz .cpz-change label,
+.cpz .cpz-ask-text {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.cpz .cpz-ask-back {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cpz .cpz-ask-text {
+    width: 100%;
+    margin: 0;
+}
+
+.cpz .cpz-answer {
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--cpz-edge);
+    border-radius: 4px;
+    background: var(--cpz-card);
+    transition: background-color 0.2s steps(3);
+}
+
+.cpz .cpz-answer:is(:hover, :active) {
+    background: var(--cpz-orange-lit);
+    color: var(--cpz-on-orange);
+}
+
+.cpz .cpz-change input {
+    display: block;
+    width: 100%;
+    height: 52px;
+    margin: 0;
+    padding: 0 16px;
+    border: 1px solid var(--cpz-edge);
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    color: var(--cpz-ink);
+    background: var(--cpz-card);
+    font: 400 17px 'Cleanplaats Text', system-ui, sans-serif;
+}
+
+.cpz .cpz-change-field .cpz-button {
+    border-radius: 0 0 4px 4px;
+}
+
+.cpz .cpz-problem {
+    margin-top: 10px;
+    color: var(--cpz-unsure);
+    font-weight: 600;
 }
 
 .cpz .cpz-hero-nothing {

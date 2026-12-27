@@ -100,3 +100,32 @@ test('after a comparison its order counts, with its reasons', () => {
     const { best } = rankAssistantResults(results, { read: 3, best: [{ id: 'c', reason: 'Nieuwer', quotes: ['i5'] }, { id: 'a', reason: '', quotes: [] }] });
     assert.deepEqual(plain(best.map(({ ad, reason }) => [ad.id, reason])), [['c', 'Nieuwer'], ['a', '']]);
 });
+
+test('going on: a known fact fills in what the ad leaves out, and says so', () => {
+    const { judgeAssistantAd, judgeFromKnowledge } = load();
+    const { judged } = judgeAssistantAd({ id: 'a', cents: 100, price: '€ 1' }, plan({ wishes: ['licht', 'metaal'] }), {
+        rightItem: true, warning: '', wishes: [{ meets: 'yes', quote: '1,2 kg' }, { meets: 'unknown', quote: '' }]
+    });
+    const known = judgeFromKnowledge(judged, [{ meets: 'no', why: 'weegt 2 kilo' }, { meets: 'yes', why: 'van magnesium' }]);
+    assert.deepEqual(plain(known.map(({ meets, why }) => [meets, why ?? null])), [['yes', null], ['yes', null], ['yes', 'van magnesium']]);
+});
+
+test('says why each earlier choice drops out, with our own finding first', () => {
+    const { judgeAssistantAd, droppedAssistantAds } = load();
+    const ads = ['dear', 'plastic', 'behind', 'best'].map(id => ({ id, cents: id === 'dear' ? 50000 : 100, price: '€ 500' }));
+    const results = ads.map(ad => judgeAssistantAd(ad, plan(), read(ad.id === 'best' ? 'yes' : 'unknown')));
+    const compared = { best: [{ id: 'best' }], dropped: [{ id: 'plastic', reason: 'van kunststof' }, { id: 'dear', reason: 'x' }, { id: 'behind', reason: '' }] };
+    assert.deepEqual(plain(droppedAssistantAds(results, compared, ads)).map(({ ad, reason, estimate }) => [ad.id, reason, Boolean(estimate)]), [
+        ['dear', '€ 500 valt buiten je budget', false], ['plastic', 'van kunststof', true], ['behind', 'andere passen nu beter', false]
+    ]);
+});
+
+test('calls one the cheapest only when it is, and never on a starting bid', () => {
+    const { labelAssistantBest } = load();
+    const labels = (second, label = 'Laagste prijs') => plain(labelAssistantBest([{ id: 'a' }, { id: 'b', label }], [
+        { ad: { id: 'a', cents: 200, fixedPrice: true } }, { ad: { id: 'b', ...second } }
+    ])).map(choice => choice.label);
+    assert.deepEqual(labels({ cents: 100, fixedPrice: true }), ['Beste keus', 'Voordeligste']);
+    assert.deepEqual(labels({ cents: 100, fixedPrice: false }), ['Beste keus', '']);
+    assert.deepEqual(labels({ cents: 300, fixedPrice: true }, 'Meeste geheugen'), ['Beste keus', 'Meeste geheugen']);
+});
