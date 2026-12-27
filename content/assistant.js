@@ -5,11 +5,17 @@
  * This file does the looking up: the searches and the ad pages are fetched
  * here, from the site the user is already on. The server only gets texts to
  * judge, a handful of calls per question (see src/assistant.js there): `plan`
- * turns the question into a search, `pick` says which results are worth
+ * turns the question into a search
+ * (`refine` changes it), `pick` says which results are worth
  * opening, `read` judges one advertisement.
  *
- * What it says about an advertisement is always one of the user's own wishes
- * with a literal quote next to it, never the model's own words.
+ * What it says about an advertisement is one of the user's own wishes with a
+ * literal quote next to it, or a judgement from laying them side by side, and
+ * then it says that it is an estimate.
+ *
+ * After the results the user can go on ("no plastic"). That runs the same steps
+ * again with a changed plan, reusing what was fetched and read: see
+ * `session` in runAssistant().
  *
  * Only for accounts the server lets in. The panel stores that when it loads
  * (rememberAssistantAccess), so nobody else's browser asks the server anything.
@@ -22,12 +28,16 @@ var CLEANPLAATS_ASSISTANT_PAGE = 100;
 var CLEANPLAATS_ASSISTANT_MAX_PAGES = 5;
 var CLEANPLAATS_ASSISTANT_MAX_ADS = 150;
 var CLEANPLAATS_ASSISTANT_LIST = 25;
+var CLEANPLAATS_ASSISTANT_ENOUGH = 40;
 var CLEANPLAATS_ASSISTANT_MAX_READ = 18;
+var CLEANPLAATS_ASSISTANT_MAX_READ_AGAIN = 12;
 // Ad pages at a time. The same restraint as the bid filter: this is the user's
 // own connection to a site with bot protection.
 var CLEANPLAATS_ASSISTANT_CONCURRENCY = 4;
 var CLEANPLAATS_ASSISTANT_TIMEOUT_MS = 10 * 1000;
 var CLEANPLAATS_ASSISTANT_MAX_QUESTION = 300;
+// The server allows about this many rounds per question; see CALLS_PER_QUESTION.
+var CLEANPLAATS_ASSISTANT_MAX_CHANGES = 4;
 
 var ASSISTANT_TEXT = {
     name: 'Zoekhulp',
@@ -62,6 +72,24 @@ var ASSISTANT_TEXT = {
     best: count => ['', 'Dit is de beste', 'Dit zijn de beste twee', 'Dit zijn de beste drie'][count],
     bestFrom: (count, read) => `Uit ${assistantAds(count)}. We vergeleken er ${read} met elkaar, niet met prijzen in de winkel.`,
     estimate: 'Onze inschatting',
+    labelBest: 'Beste keus',
+    labelCheapest: 'Voordeligste',
+    bestFit: 'hoe goed ze bij de eisen passen',
+    dropped: 'Wat afviel',
+    droppedOther: 'andere passen nu beter',
+    droppedPrice: price => `${price} valt buiten je budget`,
+    changeLabel: 'Nog iets aanpassen?',
+    changePlaceholder: 'Bijvoorbeeld: geen plastic, of tot € 300',
+    changeButton: 'Pas aan',
+    changesUsed: 'Wil je iets heel anders? Stel dan een nieuwe vraag.',
+    newQuestion: 'Nieuwe vraag',
+    adjusting: 'Even aanpassen',
+    how: 'Hoe kiest de zoekhulp?',
+    howList: [
+        ['De advertenties zelf', 'We lezen wat verkopers schrijven. Wat tussen aanhalingstekens staat, staat letterlijk in de advertentie.'],
+        ['Onze inschatting', 'De computer vergelijkt de advertenties met elkaar en gebruikt wat hij over het artikel weet, zoals hoe oud een model is. Dat kan fout zijn.'],
+        ['Geen tests of reviews', 'We hebben niets zelf geprobeerd en kennen de verkopers niet. Vraag dus altijd nog even na wat voor jou belangrijk is.']
+    ],
     nothing: 'Vandaag staat er niets dat echt past',
     nothingClosest: count => `We bekeken ${assistantAds(count)}. Deze kwam het dichtst in de buurt.`,
     nothingAtAll: count => (count ? `We bekeken ${assistantAds(count)}.` : 'Op deze zoekopdracht staan geen advertenties.'),
@@ -104,6 +132,8 @@ var cleanplaatsAssistant = {
     allowed: false,
     left: null,
     question: '',
+    // The question being worked on, with everything fetched and read for it.
+    session: null,
     // The search that is running; replaced and aborted by the next one.
     controller: null,
     returnFocusTo: null,
@@ -339,7 +369,9 @@ function handleAssistantKeydown(event) {
 
 function assistantAsked() {
     return assistantNode('div', { class: 'cpz-asked' },
-        assistantNode('p', {}, cleanplaatsAssistant.question),
+        assistantNode('div', {},
+            assistantNode('p', {}, cleanplaatsAssistant.question),
+            (cleanplaatsAssistant.session?.changes || []).map(change => assistantNode('p', { class: 'cpz-change-said' }, `+ ${change}`))),
         assistantNode('button', { type: 'button', class: 'cpz-link', onclick: showAssistantAsk }, ASSISTANT_TEXT.change));
 }
 
@@ -347,6 +379,53 @@ function assistantSmallPrint() {
     return assistantNode('div', { class: 'cpz-small' },
         Number.isFinite(cleanplaatsAssistant.left) ? assistantNode('p', { class: 'cpz-left' }, ASSISTANT_TEXT.left(cleanplaatsAssistant.left)) : null,
         assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.small));
+}
+
+function assistantHow() {
+    return assistantNode('details', { class: 'cpz-rest' },
+        assistantNode('summary', {}, ASSISTANT_TEXT.how, assistantIcon('down')),
+        assistantNode('ul', {}, ASSISTANT_TEXT.howList.map(([title, text]) => assistantNode('li', {},
+            assistantNode('strong', {}, title), assistantNode('span', { class: 'cpz-soft' }, text)))));
+}
+
+/** Going on after the results: at most one question back, and a field of your own. */
+function assistantChangeForm(session, problem = '') {
+    if (session.changes.length >= CLEANPLAATS_ASSISTANT_MAX_CHANGES) {
+        return assistantNode('div', { class: 'cpz-change' },
+            assistantNode('p', {}, ASSISTANT_TEXT.changesUsed),
+            assistantButton(ASSISTANT_TEXT.newQuestion, 'main', 'arrow', { onclick: showAssistantAsk }));
+    }
+    const input = assistantNode('input', {
+        id: 'cleanplaats-assistant-change', type: 'text', maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION,
+        placeholder: ASSISTANT_TEXT.changePlaceholder, autocomplete: 'off', 'aria-describedby': problem ? 'cleanplaats-assistant-change-problem' : null
+    });
+    const ask = session.changes.length === 0 ? session.plan.ask : null;
+    return assistantNode('div', { class: 'cpz-change' },
+        ask ? assistantNode('div', { class: 'cpz-ask-back', role: 'group', 'aria-label': ask.text },
+            assistantNode('p', { class: 'cpz-ask-text' }, ask.text),
+            ask.answers.map(answer => assistantNode('button', {
+                type: 'button', class: 'cpz-answer', onclick: () => changeAssistantQuestion(`${ask.text} ${answer}`, answer)
+            }, answer))) : null,
+        assistantNode('form', {
+            onsubmit: event => {
+                event.preventDefault();
+                if (input.value.trim().length > 1) changeAssistantQuestion(input.value);
+                else input.focus();
+            }
+        },
+        assistantNode('label', { for: 'cleanplaats-assistant-change' }, ASSISTANT_TEXT.changeLabel),
+        assistantNode('div', { class: 'cpz-change-field' }, input,
+            assistantButton(ASSISTANT_TEXT.changeButton, 'main', 'arrow', { type: 'submit' })),
+        problem ? assistantNode('p', { id: 'cleanplaats-assistant-change-problem', class: 'cpz-problem', role: 'alert' }, problem) : null));
+}
+
+/** The results from before that are no longer among the best, and why. */
+function assistantDropped(outcome) {
+    if (outcome.dropped.length === 0) return null;
+    return assistantNode('div', { class: 'cpz-dropped' },
+        assistantNode('h3', {}, ASSISTANT_TEXT.dropped),
+        assistantNode('ul', {}, outcome.dropped.map(({ ad, reason, estimate }) => assistantNode('li', {},
+            assistantNode('strong', {}, `${ad.title}: `), reason, estimate ? ` (${ASSISTANT_TEXT.estimate.toLowerCase()})` : null))));
 }
 
 function showAssistantAsk() {
@@ -390,12 +469,12 @@ function showAssistantAsk() {
 }
 
 /** The reading screen. Returns what the search calls to move it along. */
-function showAssistantReading() {
+function showAssistantReading(start = ASSISTANT_TEXT.starting) {
     const cards = Array.from({ length: CLEANPLAATS_ASSISTANT_MAX_READ }, (_, i) =>
         assistantSvg('g', { class: 'cpz-card', transform: `translate(${3 + i * 4} 4)`, style: `--i: ${i}` },
             assistantSvg('rect', { width: 3, height: 5, class: 'cpz-card-paper' }),
             assistantSvg('rect', { x: 0, y: 0, width: 3, height: 3, class: `cpz-card-picture cpz-tone-${i % 4}` })));
-    const title = assistantNode('h2', { class: 'cpz-title', role: 'status' }, ASSISTANT_TEXT.starting);
+    const title = assistantNode('h2', { class: 'cpz-title', role: 'status' }, start);
     // Changes several times a second at times, so it is not read out.
     const now = assistantNode('p', { class: 'cpz-soft cpz-reading-now' }, ASSISTANT_TEXT.stageQuestion);
     const list = assistantNode('ol', { class: 'cpz-steps' });
@@ -469,9 +548,10 @@ function assistantFact(kind, icon, ...text) {
 
 function assistantAdCard(result) {
     const { ad, judged, met } = result;
-    const facts = judged.map(({ wish, meets, quote, price }) => {
+    const facts = judged.map(({ wish, meets, quote, price, why }) => {
         const start = `${assistantSentence(wish)}: `;
         if (price) return assistantFact(meets, { yes: 'check', no: 'cross', unknown: 'question' }[meets], start, quote);
+        if (why) return assistantFact('yes', 'check', start, `${why} (${ASSISTANT_TEXT.estimate.toLowerCase()})`);
         if (meets === 'yes') return assistantFact('yes', 'check', start, `“${quote}”`);
         if (meets === 'no') return assistantFact('no', 'cross', start, quote ? `“${quote}”` : ASSISTANT_TEXT.notMet);
         return assistantFact('unknown', 'question', start, ASSISTANT_TEXT.notSaid);
@@ -480,6 +560,7 @@ function assistantAdCard(result) {
         facts.push(assistantFact('unknown', 'question', `${ASSISTANT_TEXT.beware}: `, `“${result.warning}”`));
     }
     return assistantNode('article', { class: 'cpz-ad' },
+        result.label ? assistantNode('p', { class: 'cpz-label' }, result.label) : null,
         assistantNode('div', { class: 'cpz-ad-top' },
             assistantNode('div', { class: 'cpz-ad-photo' }, ad.image ? assistantNode('img', {
                 src: ad.image, alt: '', loading: 'lazy', onerror: event => event.target.remove()
@@ -522,35 +603,44 @@ function assistantRest(outcome, shown) {
         outcome.unread ? assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.unread(outcome.unread)) : null);
 }
 
-function showAssistantOutcome(outcome) {
+function showAssistantOutcome(outcome, session, problem) {
     const { best, closest } = rankAssistantResults(outcome.results, outcome.compared);
+    session.outcome = outcome;
+    session.plan = outcome.plan;
+    session.shown = best.length > 0 ? best.map(({ ad }) => ad) : [closest?.ad].filter(Boolean);
     const watch = () => watchAssistantSearch(outcome.searchParams);
+    const form = assistantChangeForm(session, problem);
     if (best.length > 0) {
         openAssistantPanel(assistantAsked(),
             outcome.compared
                 ? assistantHero('found', ASSISTANT_TEXT.best(best.length), ASSISTANT_TEXT.bestFrom(outcome.seen, outcome.compared.read))
                 : assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
+            assistantDropped(outcome),
             best.map(assistantAdCard),
+            form,
             assistantRest(outcome, best),
+            assistantHow(),
             assistantNode('div', { class: 'cpz-pad' },
                 assistantButton(ASSISTANT_TEXT.watch, 'line', 'bell', { onclick: watch }), assistantSmallPrint()));
-        return;
+    } else {
+        openAssistantPanel(assistantAsked(),
+            assistantHero('nothing', ASSISTANT_TEXT.nothing, (closest ? ASSISTANT_TEXT.nothingClosest : ASSISTANT_TEXT.nothingAtAll)(outcome.seen)),
+            assistantDropped(outcome),
+            closest ? assistantAdCard(closest) : null,
+            form,
+            assistantRest(outcome, closest ? [closest] : []),
+            assistantHow(),
+            assistantNode('div', { class: 'cpz-pad' },
+                assistantNode('div', {},
+                    assistantNode('h3', { class: 'cpz-subtitle' }, ASSISTANT_TEXT.watchTitle),
+                    assistantNode('p', {}, ASSISTANT_TEXT.watchBody)),
+                assistantButton(ASSISTANT_TEXT.watchYes, 'line', 'bell', { onclick: watch }),
+                assistantSmallPrint()));
     }
-    openAssistantPanel(assistantAsked(),
-        assistantHero('nothing', ASSISTANT_TEXT.nothing, (closest ? ASSISTANT_TEXT.nothingClosest : ASSISTANT_TEXT.nothingAtAll)(outcome.seen)),
-        closest ? assistantAdCard(closest) : null,
-        assistantRest(outcome, closest ? [closest] : []),
-        assistantNode('div', { class: 'cpz-pad' },
-            assistantNode('div', {},
-                assistantNode('h3', { class: 'cpz-subtitle' }, ASSISTANT_TEXT.watchTitle),
-                assistantNode('p', {}, ASSISTANT_TEXT.watchBody)),
-            assistantNode('div', { class: 'cpz-buttons' },
-                assistantButton(ASSISTANT_TEXT.watchYes, 'main', 'bell', { onclick: watch }),
-                assistantButton(ASSISTANT_TEXT.changeQuestion, 'line', 'arrow', { onclick: showAssistantAsk })),
-            assistantSmallPrint()));
+    if (problem) document.getElementById('cleanplaats-assistant-change')?.focus();
 }
 
-function showAssistantProblem(error) {
+function showAssistantProblem(error, retry) {
     const usedUp = error?.status === 429 && cleanplaatsAssistant.left === 0;
     openAssistantPanel(
         usedUp ? null : assistantAsked(),
@@ -559,7 +649,7 @@ function showAssistantProblem(error) {
         assistantNode('div', { class: 'cpz-pad' }, usedUp
             ? assistantButton(ASSISTANT_TEXT.usedUpClose, 'dark', 'arrow', { onclick: closeAssistant })
             : assistantNode('div', { class: 'cpz-buttons' },
-                assistantButton(ASSISTANT_TEXT.again, 'main', 'arrow', { onclick: () => askAssistant(cleanplaatsAssistant.question) }),
+                assistantButton(ASSISTANT_TEXT.again, 'main', 'arrow', { onclick: retry }),
                 assistantButton(ASSISTANT_TEXT.changeQuestion, 'line', 'arrow', { onclick: showAssistantAsk }))));
 }
 
@@ -581,19 +671,38 @@ function askAssistant(raw) {
         showAssistantAsk();
         return Promise.resolve();
     }
+    cleanplaatsAssistant.question = question;
+    const session = {
+        changes: [], plan: null, shown: [], outcome: null,
+        // What was fetched and read, for the rounds after the first.
+        searches: new Map(), reads: new Map()
+    };
+    cleanplaatsAssistant.session = session;
+    return startAssistantRound(session, null, () => askAssistant(question));
+}
+
+/** `said` is what the header shows, when that differs from what the server gets. */
+function changeAssistantQuestion(raw, said = raw) {
+    const change = String(raw || '').replace(/\s+/g, ' ').trim();
+    const session = cleanplaatsAssistant.session;
+    session.changes.push(said.trim());
+    return startAssistantRound(session, change, () => changeAssistantQuestion(raw, said));
+}
+
+function startAssistantRound(session, change, retry) {
     cleanplaatsAssistant.controller?.abort();
     const controller = new AbortController();
     cleanplaatsAssistant.controller = controller;
-    cleanplaatsAssistant.question = question;
-    const progress = showAssistantReading();
+    const progress = showAssistantReading(change ? ASSISTANT_TEXT.adjusting : ASSISTANT_TEXT.starting);
 
     return initAlertsRuntime()
-        .then(() => runAssistant(question, progress, controller.signal))
+        .then(() => runAssistant(session, change, progress, controller.signal))
         .then(outcome => {
-            if (!controller.signal.aborted) showAssistantOutcome(outcome);
+            if (!controller.signal.aborted) showAssistantOutcome(outcome, session);
         })
         .catch(error => {
             if (controller.signal.aborted) return;
+            if (change) session.changes.pop();
             // No login or no permission to send anything: the alerts window
             // has the screens to sort that out.
             if (isAnsweredAlertsError(error) || error?.status === 404) {
@@ -602,9 +711,15 @@ function askAssistant(raw) {
                 showAlertsModal();
                 return;
             }
+            // A change it could not use: the results are still good.
+            if (change && error?.status === 400) {
+                showAssistantOutcome(session.outcome, session, alertsErrorText(error, ''));
+                return;
+            }
             console.error('Cleanplaats: Assistant search failed', error);
             if (error?.status === 429 && !Number.isFinite(cleanplaatsAssistant.left)) cleanplaatsAssistant.left = 0;
-            showAssistantProblem(error);
+            // The question has expired on the server, so only a new one helps.
+            showAssistantProblem(error, error?.status === 409 ? () => askAssistant(cleanplaatsAssistant.question) : retry);
         });
 }
 
@@ -612,27 +727,55 @@ function assistantApi(step, body, signal) {
     return alertsApiFetch(`/api/assistant/${step}`, { method: 'POST', body: JSON.stringify(body), signal });
 }
 
-async function runAssistant(question, progress, signal) {
+async function planAssistantRound(session, change, signal) {
     const context = getAlertSearchContext();
-    const plan = await assistantApi('plan', { question, pageTerm: context?.searchParams.query || '' }, signal);
-    cleanplaatsAssistant.left = plan.left;
+    if (!change) {
+        const plan = await assistantApi('plan', { question: cleanplaatsAssistant.question, pageTerm: context?.searchParams.query || '' }, signal);
+        cleanplaatsAssistant.left = plan.left;
+        session.pageParams = context?.searchParams;
+        return plan;
+    }
+    const before = session.plan;
+    const plan = await assistantApi('refine', { ...before, question: cleanplaatsAssistant.question, change }, signal);
+    return {
+        ...before, ...plan,
+        sameItem: before.sameItem && plan.term === before.term,
+        // Someone who goes on wants a choice made, also when it is about facts.
+        compareOn: plan.compareOn || ASSISTANT_TEXT.bestFit
+    };
+}
+
+async function runAssistant(session, change, progress, signal) {
+    const plan = await planAssistantRound(session, change, signal);
     progress.planned(Boolean(plan.compareOn));
 
-    const searchParams = assistantSearchParams(plan, context?.searchParams);
-    const found = await fetchAssistantAds(searchParams, signal);
+    const searchParams = assistantSearchParams(plan, session.pageParams);
+    const searchKey = JSON.stringify(searchParams);
+    if (!session.searches.has(searchKey)) {
+        session.searches.set(searchKey, cheaperAssistantAds(session, plan) || await fetchAssistantAds(searchParams, signal));
+    }
+    const found = session.searches.get(searchKey);
+    session.found = found;
     progress.searched(found.length);
-    if (found.length === 0) return { seen: 0, unread: 0, results: [], searchParams };
+
+    // What was shown stays in the running, so it can say why it drops out;
+    // unless the user asked for others, or for something else altogether.
+    const before = session.shown;
+    const keep = plan.others || plan.item !== session.plan?.item ? [] : before;
+    const pool = plan.others ? found.filter(ad => !before.some(shown => shown.id === ad.id)) : found;
+    if (pool.length === 0 && keep.length === 0) return { plan, seen: 0, unread: 0, results: [], searchParams, compared: null, dropped: [] };
 
     const wants = { id: plan.id, item: plan.item, wishes: plan.wishes, compareOn: plan.compareOn || '' };
     const lists = [];
-    for (let i = 0; i < found.length; i += CLEANPLAATS_ASSISTANT_LIST) lists.push(found.slice(i, i + CLEANPLAATS_ASSISTANT_LIST));
+    for (let i = 0; i < pool.length; i += CLEANPLAATS_ASSISTANT_LIST) lists.push(pool.slice(i, i + CLEANPLAATS_ASSISTANT_LIST));
     const picks = await Promise.allSettled(lists.map(ads =>
         assistantApi('pick', { ...wants, ads: ads.map(assistantAdForServer) }, signal)));
     // One list that failed costs its ads; all of them failing is a failure.
-    if (picks.every(pick => pick.status === 'rejected')) throw picks[0].reason;
-    const byId = new Map(found.map(ad => [ad.id, ad]));
-    const chosen = mergeAssistantPicks(picks.map(pick => pick.value?.read || []))
-        .slice(0, CLEANPLAATS_ASSISTANT_MAX_READ).map(id => byId.get(id));
+    if (picks.length > 0 && picks.every(pick => pick.status === 'rejected')) throw picks[0].reason;
+    const byId = new Map([...pool, ...keep].map(ad => [ad.id, ad]));
+    const picked = mergeAssistantPicks(picks.map(pick => pick.value?.read || []));
+    const chosen = [...new Set([...keep.map(ad => ad.id), ...picked])]
+        .slice(0, change ? CLEANPLAATS_ASSISTANT_MAX_READ_AGAIN : CLEANPLAATS_ASSISTANT_MAX_READ).map(id => byId.get(id));
 
     const results = [];
     let done = 0;
@@ -646,9 +789,7 @@ async function runAssistant(question, progress, signal) {
             progress.opened(ad);
             progress.reading(done, ++busy, chosen.length);
             try {
-                ad.text = await fetchAssistantAdText(ad, signal);
-                const read = await assistantApi('read', { ...wants, ad: assistantAdForServer(ad) }, signal);
-                results.push(judgeAssistantAd(ad, plan, read));
+                results.push(judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal)));
             } catch (error) {
                 lastError = error;
             }
@@ -660,8 +801,54 @@ async function runAssistant(question, progress, signal) {
     // In the order they were picked, whichever answered first.
     results.sort((a, b) => chosen.indexOf(a.ad) - chosen.indexOf(b.ad));
     if (wants.compareOn) progress.comparing();
-    const compared = wants.compareOn ? await compareAssistantResults(results, wants, signal) : null;
-    return { seen: found.length, unread: chosen.length - results.length, results, searchParams, compared };
+    const compared = wants.compareOn ? await compareAssistantResults(results, wants, keep, signal) : null;
+    return {
+        plan, seen: found.length, unread: chosen.length - results.length, results, searchParams, compared,
+        dropped: droppedAssistantAds(results, compared, keep)
+    };
+}
+
+/** Only a lower price asked: what was found already has those, if there are enough. */
+function cheaperAssistantAds(session, plan) {
+    const before = session.plan;
+    if (!before || !plan.maxPrice || plan.term !== before.term || plan.minPrice !== before.minPrice
+        || (before.maxPrice && plan.maxPrice > before.maxPrice)) return null;
+    const cheaper = session.found.filter(ad => ad.cents && ad.cents <= plan.maxPrice * 100);
+    return cheaper.length >= CLEANPLAATS_ASSISTANT_ENOUGH ? cheaper : null;
+}
+
+/** Reads an ad once: a later round only asks about the wishes that are new. */
+async function readAssistantAd(session, ad, wants, signal) {
+    const key = `${ad.id} ${wants.item}`;
+    const known = session.reads.get(key);
+    const wishes = known ? wants.wishes.filter(wish => !known.wishes.has(wish)) : wants.wishes;
+    if (!known || wishes.length > 0) {
+        if (!ad.complete) {
+            ad.text = await fetchAssistantAdText(ad, signal);
+            ad.complete = true;
+        }
+        const read = await assistantApi('read', { ...wants, wishes, ad: assistantAdForServer(ad) }, signal);
+        session.reads.set(key, {
+            rightItem: known ? known.rightItem : read.rightItem,
+            warning: known ? known.warning : read.warning,
+            wishes: new Map([...(known?.wishes || []), ...wishes.map((wish, i) => [wish, read.wishes[i]])])
+        });
+    }
+    const { rightItem, warning, wishes: judged } = session.reads.get(key);
+    return { rightItem, warning, wishes: wants.wishes.map(wish => judged.get(wish)) };
+}
+
+/** Why each ad shown before is no longer among the best. */
+function droppedAssistantAds(results, compared, before) {
+    const { best } = rankAssistantResults(results, compared);
+    return before.filter(ad => !best.some(result => result.ad.id === ad.id)).map(ad => {
+        const result = results.find(entry => entry.ad.id === ad.id);
+        const missed = result?.judged.find(({ meets }) => meets === 'no');
+        if (missed?.price) return { ad, reason: ASSISTANT_TEXT.droppedPrice(ad.price) };
+        if (missed) return { ad, reason: `${missed.wish}, ${missed.quote ? `maar er staat “${missed.quote}”` : ASSISTANT_TEXT.notMet}` };
+        const reason = compared?.dropped.find(({ id }) => id === ad.id)?.reason;
+        return reason ? { ad, reason, estimate: true } : { ad, reason: ASSISTANT_TEXT.droppedOther };
+    });
 }
 
 /**
@@ -669,17 +856,55 @@ async function runAssistant(question, progress, signal) {
  * side by side. Only what goes against no wish takes part. Without an answer
  * the usual order holds.
  */
-async function compareAssistantResults(results, wants, signal) {
+async function compareAssistantResults(results, wants, before, signal) {
     const candidates = results.filter(result => result.rightItem && result.missed === 0);
     if (candidates.length < 2) return null;
     try {
-        const { best } = await assistantApi('compare', { ...wants, ads: candidates.map(({ ad }) => assistantAdForServer(ad)) }, signal);
-        return best.length > 0 ? { best, read: candidates.length } : null;
+        const { best, dropped = [] } = await assistantApi('compare', {
+            ...wants, ads: candidates.map(({ ad }) => assistantAdForServer(ad)), shown: before.map(({ id }) => id)
+        }, signal);
+        const fitting = [];
+        best.forEach(choice => {
+            const result = candidates.find(({ ad }) => ad.id === choice.id);
+            const judged = judgeFromKnowledge(result.judged, choice.known);
+            const against = judged.find(({ meets }) => meets === 'no');
+            if (against) {
+                if (before.some(({ id }) => id === choice.id)) dropped.push({ id: choice.id, reason: against.why });
+            } else fitting.push({ ...choice, judged, met: judged.filter(({ meets }) => meets === 'yes').length });
+        });
+        return { best: labelAssistantBest(fitting, candidates), dropped, read: candidates.length };
     } catch (error) {
         if (signal.aborted) throw error;
         console.error('Cleanplaats: Comparing the ads failed', error);
         return null;
     }
+}
+
+/** Fills in what the ad left out with what is known of the model, as an estimate. */
+function judgeFromKnowledge(judged, known = []) {
+    // The price is judged here too, but is no wish to the server.
+    let wish = 0;
+    return judged.map(entry => {
+        if (entry.price) return entry;
+        const fact = known[wish++];
+        return entry.meets === 'unknown' && fact ? { ...entry, meets: fact.meets, why: fact.why } : entry;
+    });
+}
+
+/** The labels we can check ourselves come from us: the first, and the cheapest. */
+function labelAssistantBest(best, candidates) {
+    if (best.length < 2) return best.map(choice => ({ ...choice, label: '' }));
+    // Bidding starts low, so its price says nothing about what it will cost.
+    const price = ({ id }) => {
+        const { ad } = candidates.find(candidate => candidate.ad.id === id);
+        return ad.fixedPrice ? ad.cents : Infinity;
+    };
+    const lowest = best.every(choice => price(choice) < Infinity) ? Math.min(...best.map(price)) : null;
+    return best.map((choice, i) => {
+        if (i === 0) return { ...choice, label: ASSISTANT_TEXT.labelBest };
+        if (price(choice) === lowest) return { ...choice, label: ASSISTANT_TEXT.labelCheapest };
+        return { ...choice, label: /goedkoop|voordelig|prijs|beste keu/i.test(choice.label || '') ? '' : choice.label };
+    });
 }
 
 /**
@@ -740,6 +965,7 @@ function readAssistantListing(listing) {
         id: String(listing.itemId).toLowerCase(),
         title: String(listing.title || '').replace(/\s+/g, ' ').trim(),
         cents,
+        fixedPrice: listing.priceInfo?.priceType === 'FIXED',
         price: formatAlertMatchPrice({ price_cents: cents, price_type: listing.priceInfo?.priceType }),
         place: [listing.location?.cityName, distance >= 1000 ? `${Math.round(distance / 1000)} km` : ''].filter(Boolean).join(', '),
         attributes: (listing.extendedAttributes || listing.attributes || []).map(attribute => attribute?.value).filter(Boolean),
@@ -799,8 +1025,11 @@ function judgeAssistantAd(ad, plan, read) {
  */
 function rankAssistantResults(results, compared = null) {
     if (compared) {
-        const best = compared.best.map(({ id, reason, quotes }) => ({ ...results.find(({ ad }) => ad.id === id), reason, quotes }));
-        return { best, closest: null };
+        const best = compared.best.map(({ id, known, ...choice }) => ({ ...results.find(({ ad }) => ad.id === id), ...choice }));
+        // Nothing known to fit: then the closest one, as without a comparison.
+        if (best.length > 0) return { best, closest: null };
+        const closest = results.filter(({ rightItem }) => rightItem).sort((a, b) => a.missed - b.missed || b.met - a.met)[0] || null;
+        return { best, closest };
     }
     const order = (a, b) => a.missed - b.missed || b.met - a.met
         || Boolean(a.warning) - Boolean(b.warning) || (a.ad.cents ?? Infinity) - (b.ad.cents ?? Infinity) || 0;
