@@ -527,6 +527,7 @@ function assistantLastLine() {
 }
 
 function updateAssistantLast() {
+    updateAssistantEntryText();
     const bar = document.getElementById('cleanplaats-assistant-bar');
     if (!bar) return;
     bar.querySelector('.cpz-last')?.remove();
@@ -569,6 +570,16 @@ function updateAssistantEntry() {
         const element = document.getElementById(id);
         if (element) element.hidden = !cleanplaatsAssistant.allowed || !getAssistantSite();
     });
+    updateAssistantEntryText();
+}
+
+/** The entry opens the last search when there is one, so it says which one. */
+function updateAssistantEntryText() {
+    const text = document.querySelector('#cleanplaats-open-assistant .cleanplaats-card-text');
+    if (!text) return;
+    const last = getAssistantLast();
+    text.textContent = cleanplaatsAssistant.running ? ASSISTANT_TEXT.stillSearching
+        : last ? `${ASSISTANT_TEXT.lastQuestion}: ${last.question}` : ASSISTANT_TEXT.title;
 }
 
 /* ===== The bar above the results ===== */

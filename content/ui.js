@@ -66,7 +66,7 @@ function getAlertsPromoHtml(panelText) {
 
     const status = getAlertsPromoStatus(panelText);
     if (status.count > 0) {
-        return `<button type="button" class="cleanplaats-card cleanplaats-card-wall cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabelWithNew(status.count)}" data-hedgehog="proud">
+        return `<button type="button" class="cleanplaats-card cleanplaats-card-wall cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabelWithNew(status.count)}" data-hedgehog="rest">
             <span class="cleanplaats-card-title">${title}</span>
             <span class="cleanplaats-card-text">${status.sub}</span>
             <span class="cleanplaats-alerts-promo-count">${panelText.alertsPromoNewMatches(status.count)}</span>
