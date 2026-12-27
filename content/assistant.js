@@ -39,12 +39,24 @@ var CLEANPLAATS_ASSISTANT_MAX_QUESTION = 300;
 // The server allows about this many rounds per question; see CALLS_PER_QUESTION.
 var CLEANPLAATS_ASSISTANT_MAX_CHANGES = 4;
 
+// The waiting hedgehog does something small this often, and falls asleep when
+// nobody has done anything after a few of those.
+var CLEANPLAATS_ASSISTANT_IDLE_MS = 16 * 1000;
+var CLEANPLAATS_ASSISTANT_IDLES_AWAKE = 6;
+
 var ASSISTANT_TEXT = {
     name: 'Zoekhulp',
     title: 'Zeg wat je zoekt, wij lezen de advertenties',
     intro: 'Ook wat filters niet kunnen, zoals wat de verkoper in de tekst schrijft.',
     label: 'Wat zoek je precies?',
-    placeholder: 'ThinkPad met 16 GB, hoogstens € 400, niet kapot',
+    // Typed into the empty field one after the other. With a slip, that is
+    // typed first and put right.
+    typed: [
+        { text: 'ThinkPad met 16 GB, tot € 400', slip: 'ThinkPda' },
+        { text: 'kinderfiets 16 inch, bijna nieuw' },
+        { text: 'bankstel uit een huis zonder huisdieren', slip: 'bankstel uit een hius' }
+    ],
+    typedStart: 'Bijv. ',
     search: 'Zoek de beste',
     open: 'Laat ons zoeken',
     examples: 'Bijvoorbeeld',
@@ -112,15 +124,23 @@ var ASSISTANT_TEXT = {
     usedUpBody: 'Op de eerste van de maand krijg je weer nieuwe. Zelf zoeken en filteren blijft gewoon werken.',
     usedUpClose: 'Verder zonder',
     failed: 'Het zoeken lukte niet',
+    offline: 'Je hebt geen internet',
+    offlineBody: 'Zodra je weer verbinding hebt, kun je het opnieuw proberen.',
     failedBody: 'Marktplaats of onze server gaf geen antwoord. Probeer het zo opnieuw.',
     again: 'Probeer opnieuw',
     maxPrice: euros => `hoogstens € ${euros.toLocaleString('nl-NL')}`,
     minPrice: euros => `minstens € ${euros.toLocaleString('nl-NL')}`,
     hedgehog: {
         rest: 'Een egel wacht op je vraag',
-        search: 'Een egel snuffelt langs de advertenties',
+        think: 'Een egel denkt na over je vraag',
+        search: 'Een egel verzamelt advertenties op zijn stekels',
+        read: 'Een egel leest een advertentie',
+        compare: 'Een egel legt twee advertenties naast elkaar',
         found: 'Een blije egel met een advertentie op zijn stekels',
-        nothing: 'Een opgerolde egel'
+        proud: 'Een blije egel',
+        nothing: 'Een opgerolde egel',
+        failed: 'Een egel met een stekker die nergens in zit',
+        sleep: 'Een slapende egel'
     }
 };
 
@@ -174,11 +194,171 @@ function assistantIcon(name) {
 
 // The four frames of a mood lie on top of each other; the stylesheet shows
 // them in turn, or only the first for who wants less motion.
+function assistantFrames(mood) {
+    return CLEANPLAATS_ASSISTANT_HEDGEHOG[mood].map(frame => assistantSvg('g', { class: 'cpz-frame' },
+        frame.map(([part, x, y]) => assistantSvg('g', { transform: `translate(${x} ${y})` },
+            assistantDrawing(CLEANPLAATS_ASSISTANT_PARTS[part])))));
+}
+
 function assistantHedgehog(mood, x = 0, y = 0) {
     return assistantSvg('g', { transform: `translate(${x} ${y})` },
-        assistantSvg('g', { class: `cpz-hedgehog cpz-is-${mood}` },
-            CLEANPLAATS_ASSISTANT_HEDGEHOG[mood].map(frame =>
-                assistantSvg('g', { class: 'cpz-frame' }, assistantDrawing(frame)))));
+        assistantSvg('g', { class: `cpz-hedgehog cpz-is-${mood}` }, assistantFrames(mood)));
+}
+
+function assistantWantsLessMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Lets the hedgehog of a scene change its mood. It finishes the movement it is
+ * in first, so it never jumps from the middle of one thing into another. Who
+ * clicks it gets a wave.
+ */
+function directAssistantHedgehog(scene, mood) {
+    const hedgehog = scene.querySelector('.cpz-hedgehog');
+    // What it does now, what it keeps doing, and what it does once in between.
+    let now = mood;
+    let steady = mood;
+    let once = null;
+    const show = next => {
+        now = next;
+        hedgehog.setAttribute('class', `cpz-hedgehog cpz-alive cpz-is-${next}`);
+        hedgehog.replaceChildren(...assistantFrames(next));
+    };
+    const turn = () => {
+        const next = once || steady;
+        once = null;
+        if (next !== now) show(next);
+    };
+    hedgehog.classList.add('cpz-alive');
+    hedgehog.addEventListener('animationiteration', event => {
+        if (event.target === hedgehog.firstElementChild) turn();
+    });
+    const director = {
+        keep(next) {
+            steady = next;
+            scene.setAttribute('aria-label', ASSISTANT_TEXT.hedgehog[next]);
+            if (assistantWantsLessMotion()) turn();
+        },
+        once(next, atOnce = false) {
+            if (assistantWantsLessMotion()) return;
+            once = next;
+            if (atOnce) turn();
+        }
+    };
+    hedgehog.addEventListener('click', () => director.once('wave', true));
+    return director;
+}
+
+/** Something small to do now and then while it waits, and a nap after a while. */
+function livenAssistantScene(scene, field) {
+    const hedgehog = directAssistantHedgehog(scene, 'rest');
+    let idles = 0;
+    let timer = null;
+    const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (!scene.isConnected) return;
+            // Nobody is looking, so nothing happens and no time passes.
+            if (!document.hidden) {
+                if (idles === CLEANPLAATS_ASSISTANT_IDLES_AWAKE) {
+                    hedgehog.keep('sleep');
+                    return;
+                }
+                hedgehog.once(['leaf', 'snack', 'yawn'][idles++ % 3]);
+            }
+            wait();
+        }, CLEANPLAATS_ASSISTANT_IDLE_MS);
+    };
+    const wake = () => {
+        idles = 0;
+        hedgehog.keep('rest');
+        wait();
+    };
+    scene.querySelector('.cpz-hedgehog').addEventListener('click', wake);
+    ['focus', 'input', 'pointerdown'].forEach(event => field.addEventListener(event, wake));
+    if (!assistantWantsLessMotion()) wait();
+    return scene;
+}
+
+/* ===== The example that types itself ===== */
+
+/** Everything the field shows in turn while one example is typed: [text, pause after it in ms]. */
+function assistantTypingSteps({ text, slip = '' }) {
+    const steps = [];
+    const type = (from, to) => {
+        for (let i = from.length + 1; i <= to.length; i++) {
+            // Not like a machine: a comma and a new word take a little longer.
+            steps.push([to.slice(0, i), 50 + (i * 37) % 45 + (/[ ,]/.test(to[i - 1]) ? 60 : 0)]);
+        }
+    };
+    let right = 0;
+    while (right < slip.length && slip[right] === text[right]) right++;
+    type('', slip);
+    if (slip) {
+        steps[steps.length - 1][1] = 420;
+        for (let i = slip.length - 1; i >= right; i--) steps.push([slip.slice(0, i), 90]);
+        steps[steps.length - 1][1] = 220;
+    }
+    type(slip.slice(0, right), text);
+    return steps;
+}
+
+/**
+ * Types examples into an empty field, as its placeholder, so they can never be
+ * sent. It stops on the last one, and at once when someone types, clicks in
+ * the field or picks an example. Screen readers get one fixed example.
+ */
+function typeAssistantExamples(field, id, moves = true) {
+    const { typed, typedStart } = ASSISTANT_TEXT;
+    const last = typedStart + typed[typed.length - 1].text;
+    const fixed = assistantNode('span', { id, class: 'cpz-hidden-text' }, last);
+    field.setAttribute('aria-describedby', id);
+    let timer = null;
+    const stop = placeholder => {
+        clearTimeout(timer);
+        timer = null;
+        field.placeholder = placeholder;
+    };
+    field.addEventListener('pointerdown', () => stop(''));
+    field.addEventListener('input', () => stop(''));
+    field.addEventListener('blur', () => stop(last));
+
+    const steps = typed.flatMap((example, i) => {
+        const typing = assistantTypingSteps(example);
+        if (i === typed.length - 1) return typing;
+        typing[typing.length - 1][1] = 1700;
+        // Wiped faster than it was typed.
+        for (let end = example.text.length - 3; end > 0; end -= 3) typing.push([example.text.slice(0, end), 28]);
+        typing.push(['', 350]);
+        return typing;
+    });
+    const next = i => {
+        if (!field.isConnected) return;
+        // On a phone the bar has no field, only a button.
+        if (field.getClientRects().length === 0) {
+            stop(last);
+            return;
+        }
+        if (document.hidden) {
+            timer = setTimeout(next, 500, i);
+            return;
+        }
+        const [text, pause] = steps[i];
+        field.placeholder = typedStart + text;
+        timer = i + 1 < steps.length ? setTimeout(next, pause, i + 1) : null;
+    };
+    if (!moves || field.value || assistantWantsLessMotion()) {
+        field.placeholder = last;
+        return fixed;
+    }
+    timer = setTimeout(next, 700, 0);
+    // The other field may still be typing: two at once is one too many.
+    cleanplaatsAssistant.stopTyping?.();
+    cleanplaatsAssistant.stopTyping = () => {
+        if (timer) stop(last);
+    };
+    return fixed;
 }
 
 function assistantScene(mood, width, height, ...things) {
@@ -299,7 +479,7 @@ function ensureAssistantBar() {
     loadAssistantFonts();
     const input = assistantNode('input', {
         id: 'cleanplaats-assistant-input', type: 'text', maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION,
-        placeholder: ASSISTANT_TEXT.placeholder, autocomplete: 'off', 'aria-label': ASSISTANT_TEXT.label
+        autocomplete: 'off', 'aria-label': ASSISTANT_TEXT.label
     });
     input.value = cleanplaatsAssistant.question;
     const form = assistantNode('form', {
@@ -318,10 +498,12 @@ function ensureAssistantBar() {
         assistantNode('div', { class: 'cpz-bar-text' },
             assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.title),
             assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.intro)),
-        assistantNode('div', { class: 'cpz-bar-scene' }, assistantRestScene(72))),
+        assistantNode('div', { class: 'cpz-bar-scene' }, livenAssistantScene(assistantRestScene(72), input))),
     form,
     // On a phone the whole question goes in the sheet; the bar only opens it.
     assistantButton(ASSISTANT_TEXT.open, 'main', 'arrow', { class: 'cpz-button cpz-button-main cpz-bar-open', onclick: showAssistantAsk })));
+    // While the panel is open, that field does the typing.
+    form.append(typeAssistantExamples(input, 'cleanplaats-assistant-example', !document.getElementById('cleanplaats-assistant')));
 }
 
 /* ===== The panel ===== */
@@ -428,7 +610,7 @@ function assistantDropped(outcome) {
 function showAssistantAsk() {
     cleanplaatsAssistant.controller?.abort();
     const field = assistantNode('textarea', {
-        id: 'cleanplaats-assistant-question', rows: 3, maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION, placeholder: ASSISTANT_TEXT.placeholder,
+        id: 'cleanplaats-assistant-question', rows: 3, maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION,
         onkeydown: event => {
             if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
             event.preventDefault();
@@ -437,7 +619,7 @@ function showAssistantAsk() {
     });
     field.value = cleanplaatsAssistant.question;
     openAssistantPanel(
-        assistantRestScene(78),
+        livenAssistantScene(assistantRestScene(78), field),
         assistantNode('div', { class: 'cpz-pad' },
             assistantNode('div', {},
                 assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.title),
@@ -451,6 +633,7 @@ function showAssistantAsk() {
             },
             assistantNode('label', { for: 'cleanplaats-assistant-question' }, ASSISTANT_TEXT.label),
             field,
+            typeAssistantExamples(field, 'cleanplaats-assistant-question-example'),
             assistantButton(ASSISTANT_TEXT.search, 'main', 'arrow', { type: 'submit' })),
             assistantNode('div', { class: 'cpz-examples' },
                 assistantNode('p', {}, ASSISTANT_TEXT.examples),
@@ -458,11 +641,13 @@ function showAssistantAsk() {
                     type: 'button',
                     onclick: () => {
                         field.value = example;
+                        field.dispatchEvent(new Event('input'));
                         field.focus();
                     }
                 }, example))),
             assistantSmallPrint()));
-    field.focus();
+    // So one can type right away; the example goes on until then.
+    field.focus({ preventScroll: true });
 }
 
 /** The reading screen. Returns what the search calls to move it along. */
@@ -484,7 +669,9 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
     const setStep = current => steps.forEach((step, i) => {
         step.parentElement.className = i < current ? 'cpz-done' : (i === current ? 'cpz-now' : '');
     });
-    const scene = assistantScene('search', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('search', 22, 16));
+    const scene = assistantScene('think', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('think', 22, 16));
+    const hedgehog = directAssistantHedgehog(scene, 'think');
+    let cheeredAt = 0;
     // Until there is something to count, a light runs along the empty cards.
     scene.classList.add('cpz-waiting');
 
@@ -500,6 +687,7 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
     return {
         planned(compares) {
             now.textContent = ASSISTANT_TEXT.stageSearch;
+            hedgehog.keep('search');
             if (compares) steps[2].textContent = ASSISTANT_TEXT.stepCompare;
         },
         searched(count) {
@@ -509,6 +697,7 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
         },
         opened(ad) {
             now.textContent = ad.title;
+            hedgehog.keep('read');
         },
         reading(done, busy, total) {
             scene.classList.remove('cpz-waiting');
@@ -521,18 +710,29 @@ function showAssistantReading(start = ASSISTANT_TEXT.starting) {
             });
             if (done === total) setStep(2);
         },
+        fits() {
+            // Not at every one, or it would do nothing but cheer.
+            if (Date.now() - cheeredAt < 5000) return;
+            cheeredAt = Date.now();
+            hedgehog.once('found');
+        },
         comparing() {
+            hedgehog.keep('compare');
             now.textContent = ASSISTANT_TEXT.stageCompare;
         }
     };
 }
 
 function assistantHero(mood, title, text) {
+    const scene = assistantScene(mood, mood === 'failed' ? 38 : 32, 21, assistantHedgehog(mood));
+    const hedgehog = directAssistantHedgehog(scene, mood);
+    // Enough cheering after a few hops: then there are ads to read.
+    if (mood === 'found') setTimeout(() => hedgehog.keep('proud'), 3000);
     return assistantNode('div', { class: `cpz-hero cpz-hero-${mood}` },
         assistantNode('div', {},
             assistantNode('h2', { class: 'cpz-title', role: 'status' }, title),
             assistantNode('p', { class: 'cpz-soft' }, text)),
-        assistantScene(mood, 32, 21, assistantHedgehog(mood)));
+        scene);
 }
 
 function assistantSentence(text) {
@@ -639,10 +839,13 @@ function showAssistantOutcome(outcome, session, problem) {
 
 function showAssistantProblem(error, retry) {
     const usedUp = error?.status === 429 && cleanplaatsAssistant.left === 0;
+    const offline = navigator.onLine === false;
     openAssistantPanel(
         usedUp ? null : assistantAsked(),
-        assistantHero('nothing', usedUp ? ASSISTANT_TEXT.usedUp : ASSISTANT_TEXT.failed,
-            usedUp ? ASSISTANT_TEXT.usedUpBody : alertsErrorText(error, ASSISTANT_TEXT.failedBody)),
+        usedUp
+            ? assistantHero('sleep', ASSISTANT_TEXT.usedUp, ASSISTANT_TEXT.usedUpBody)
+            : assistantHero('failed', offline ? ASSISTANT_TEXT.offline : ASSISTANT_TEXT.failed,
+                offline ? ASSISTANT_TEXT.offlineBody : alertsErrorText(error, ASSISTANT_TEXT.failedBody)),
         assistantNode('div', { class: 'cpz-pad' }, usedUp
             ? assistantButton(ASSISTANT_TEXT.usedUpClose, 'dark', 'arrow', { onclick: closeAssistant })
             : assistantNode('div', { class: 'cpz-buttons' },
@@ -786,7 +989,9 @@ async function runAssistant(session, change, progress, signal) {
             progress.opened(ad);
             progress.reading(done, ++busy, chosen.length);
             try {
-                results.push(judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal)));
+                const result = judgeAssistantAd(ad, plan, await readAssistantAd(session, ad, wants, signal));
+                results.push(result);
+                if (result.rightItem && result.missed === 0 && result.met > 0) progress.fits();
             } catch (error) {
                 lastError = error;
             }

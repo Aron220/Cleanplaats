@@ -4,6 +4,7 @@
 .cpz {
     --cpz-ink: #33231f;
     --cpz-soft: #6b5349;
+    --cpz-faint: #857067;
     --cpz-paper: #fffaf5;
     --cpz-card: #ffffff;
     --cpz-mist: #fdf0e4;
@@ -28,6 +29,7 @@
 html.cleanplaats-dark-mode .cpz {
     --cpz-ink: #fdf0e4;
     --cpz-soft: #d9bfac;
+    --cpz-faint: #a89086;
     --cpz-paper: #2f2122;
     --cpz-card: #372829;
     --cpz-mist: #3f2f2f;
@@ -190,9 +192,21 @@ html.cleanplaats-dark-mode .cpz {
 .cpz .cpz-frame:nth-child(3) { --cpz-turn: 2; }
 .cpz .cpz-frame:nth-child(4) { --cpz-turn: 1; }
 .cpz .cpz-is-rest { --cpz-round: 3.2s; }
+.cpz .cpz-is-think { --cpz-round: 1.6s; }
 .cpz .cpz-is-search { --cpz-round: 1s; }
+.cpz .cpz-is-read { --cpz-round: 1.4s; }
+.cpz .cpz-is-compare { --cpz-round: 2s; }
 .cpz .cpz-is-found { --cpz-round: 1.2s; }
+.cpz .cpz-is-proud { --cpz-round: 3.2s; }
 .cpz .cpz-is-nothing { --cpz-round: 4s; }
+.cpz .cpz-is-failed { --cpz-round: 2.4s; }
+.cpz .cpz-is-sleep { --cpz-round: 4s; }
+.cpz .cpz-is-wave { --cpz-round: 1.4s; }
+.cpz .cpz-is-yawn { --cpz-round: 2.4s; }
+.cpz .cpz-is-leaf { --cpz-round: 3.2s; }
+.cpz .cpz-is-snack { --cpz-round: 3.2s; }
+
+.cpz .cpz-alive { cursor: pointer; }
 
 @keyframes cpz-frame {
     0% { opacity: 1; }
@@ -263,7 +277,7 @@ html.cleanplaats-dark-mode .cpz {
 }
 
 .cpz :is(input, textarea)::placeholder {
-    color: var(--cpz-soft);
+    color: var(--cpz-faint);
     opacity: 1;
 }
 
@@ -470,6 +484,17 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 }
 
 .cpz .cpz-hidden { visibility: hidden; }
+
+/* Only for screen readers. */
+.cpz .cpz-hidden-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .cpz .cpz-card-paper { fill: var(--cpz-wall-dim); }
 .cpz .cpz-card-picture { fill: none; }
 .cpz .cpz-read .cpz-card-paper { fill: #fffaf5; }
@@ -539,6 +564,10 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     flex: none;
     width: 128px;
     background: none;
+}
+
+.cpz .cpz-hero-failed .cpz-scene {
+    width: 152px;
 }
 
 .cpz .cpz-label {
@@ -636,7 +665,7 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
     font-weight: 600;
 }
 
-.cpz .cpz-hero-nothing {
+.cpz :is(.cpz-hero-nothing, .cpz-hero-failed, .cpz-hero-sleep) {
     background: var(--cpz-wall-dim);
 }
 
