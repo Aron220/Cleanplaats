@@ -839,8 +839,8 @@ function getPanelLocaleText() {
             onboardingCloseAriaLabel: 'Fermer le message de bienvenue',
             darkModeLabel: 'Mode sombre',
             darkModeTooltip: 'Active un thème sombre pour 2ememain et le panneau Cleanplaats. Expérimental: si la visibilité pose problème, désactivez-le.',
-            resultsPerPageLabel: 'Résultats par page :',
-            defaultSortLabel: 'Tri par défaut :',
+            resultsPerPageLabel: 'Résultats par page',
+            defaultSortLabel: 'Tri par défaut',
             sortOptions: {
                 standard: 'Standard',
                 date_new_old: 'Plus récentes',
@@ -984,9 +984,9 @@ function getPanelLocaleText() {
             alertsEmailInviteText: 'Vos notifications peuvent maintenant aussi arriver par e-mail.',
             alertsEmailInviteOn: 'Activer',
             alertsPromoTagline: 'Le premier sur une nouvelle annonce',
-            alertsPromoNoAlerts: 'Aucune recherche configurée',
-            alertsPromoActiveCount: n => `${n} recherche${n === 1 ? '' : 's'} active${n === 1 ? '' : 's'}`,
-            alertsPromoNewMatches: n => String(n),
+            alertsPromoNoAlerts: 'Aucune pour l’instant',
+            alertsPromoActiveCount: n => `${n} active${n === 1 ? '' : 's'}`,
+            alertsPromoNewMatches: n => `${n} nouvelle${n === 1 ? '' : 's'}`,
             alertsPromoAriaLabel: 'Ouvrir les recherches',
             alertsPromoAriaLabelWithNew: n => `Ouvrir les recherches, ${n} nouvelle${n === 1 ? '' : 's'} annonce${n === 1 ? '' : 's'} trouvée${n === 1 ? '' : 's'}`
         };
@@ -1112,8 +1112,8 @@ function getPanelLocaleText() {
         onboardingCloseAriaLabel: 'Welkomstbericht sluiten',
         darkModeLabel: 'Donkere modus',
         darkModeTooltip: `Schakelt een donker thema in voor ${is2dehands ? '2dehands' : 'Marktplaats'} en het Cleanplaats-paneel. Experimenteel: werkt meestal goed, maar zet het uit als iets slecht leesbaar is.`,
-        resultsPerPageLabel: 'Resultaten per pagina:',
-        defaultSortLabel: 'Standaard sortering:',
+        resultsPerPageLabel: 'Resultaten per pagina',
+        defaultSortLabel: 'Standaard sortering',
         sortOptions: {
             standard: 'Standaard',
             date_new_old: 'Nieuw eerst',
@@ -1258,11 +1258,11 @@ function getPanelLocaleText() {
         alertsPromoTagline: 'Als eerste bij een nieuwe advertentie',
         // One word throughout the feature: a "zoekopdracht" is the saved search
         // you switch on, a "melding" is only the message it sends.
-        alertsPromoNoAlerts: 'Nog geen zoekopdracht ingesteld',
-        alertsPromoActiveCount: n => `${n} actieve zoekopdracht${n === 1 ? '' : 'en'}`,
+        alertsPromoNoAlerts: 'Nog niets ingesteld',
+        alertsPromoActiveCount: n => `${n} actief`,
         // Bare number: at 280px the panel has no room for a worded pill without
         // truncating the title. The aria-label carries the meaning.
-        alertsPromoNewMatches: n => String(n),
+        alertsPromoNewMatches: n => `${n} nieuw`,
         alertsPromoAriaLabel: 'Zoekopdrachten openen',
         alertsPromoAriaLabelWithNew: n => `Zoekopdrachten openen, ${n} nieuwe advertentie${n === 1 ? '' : 's'} gevonden`
     };

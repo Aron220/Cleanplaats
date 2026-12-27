@@ -45,40 +45,39 @@ function getAlertsPromoHtml(panelText) {
     if (!isAlertsEntryPointVisible()) return '';
 
     const title = panelText.alertsManageButton || 'Zoekopdrachten';
-    const icon = `<span class="cleanplaats-alerts-promo-icon" aria-hidden="true"><img class="cleanplaats-alerts-promo-img" alt="" width="34" height="34"></span>`;
 
     // First encounter: pitch the feature and offer the walkthrough. Everything
-    // after that is a compact row that opens the modal straight away.
+    // after that is a compact card that opens the modal straight away.
     if (!CLEANPLAATS.settings.alertsIntroDismissed) {
         return `<div class="cleanplaats-alerts-promo cleanplaats-alerts-promo-intro" id="cleanplaats-alerts-promo">
-            <div class="cleanplaats-alerts-promo-head">
-                ${icon}
-                <span class="cleanplaats-alerts-promo-copy">
-                    <span class="cleanplaats-alerts-promo-title">${title}<span class="cleanplaats-alerts-promo-badge">${panelText.alertsPromoNewBadge}</span></span>
-                    <span class="cleanplaats-alerts-promo-sub">${panelText.alertsPromoTagline}</span>
-                </span>
+            <div class="cleanplaats-card cleanplaats-card-wall" data-hedgehog="rest">
+                <span class="cleanplaats-card-title">${title}</span>
+                <span class="cleanplaats-card-text">${panelText.alertsPromoTagline}</span>
             </div>
-            <p class="cleanplaats-alerts-promo-text">${panelText.alertsPromoIntroText}</p>
-            <div class="cleanplaats-alerts-promo-actions">
-                <button type="button" class="cleanplaats-alerts-promo-start" id="cleanplaats-alerts-promo-start">${panelText.alertsPromoIntroStart}</button>
-                <button type="button" class="cleanplaats-alerts-promo-later" id="cleanplaats-alerts-promo-later">${panelText.alertsPromoIntroLater}</button>
+            <div class="cleanplaats-alerts-promo-pitch">
+                <p class="cleanplaats-alerts-promo-text">${panelText.alertsPromoIntroText}</p>
+                <div class="cleanplaats-alerts-promo-actions">
+                    <button type="button" class="cleanplaats-alerts-promo-start" id="cleanplaats-alerts-promo-start">${panelText.alertsPromoIntroStart}</button>
+                    <button type="button" class="cleanplaats-alerts-promo-later" id="cleanplaats-alerts-promo-later">${panelText.alertsPromoIntroLater}</button>
+                </div>
             </div>
         </div>`;
     }
 
     const status = getAlertsPromoStatus(panelText);
-    const ariaLabel = status.count > 0
-        ? panelText.alertsPromoAriaLabelWithNew(status.count)
-        : panelText.alertsPromoAriaLabel;
-    return `<button type="button" class="cleanplaats-alerts-promo cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${ariaLabel}">
-        ${icon}
-        <span class="cleanplaats-alerts-promo-copy">
-            <span class="cleanplaats-alerts-promo-title">${title}</span>
-            <span class="cleanplaats-alerts-promo-sub">${status.sub}</span>
-        </span>
-        ${status.count > 0 ? `<span class="cleanplaats-alerts-promo-count" aria-hidden="true">${panelText.alertsPromoNewMatches(status.count)}</span>` : ''}
-        <span class="cleanplaats-alerts-promo-arrow" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+    if (status.count > 0) {
+        return `<button type="button" class="cleanplaats-card cleanplaats-card-wall cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabelWithNew(status.count)}" data-hedgehog="found">
+            <span class="cleanplaats-card-title">${title}</span>
+            <span class="cleanplaats-card-text">${status.sub}</span>
+            <span class="cleanplaats-alerts-promo-count">${panelText.alertsPromoNewMatches(status.count)}</span>
+        </button>`;
+    }
+
+    return `<button type="button" class="cleanplaats-card cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabel}">
+        <img class="cleanplaats-alerts-promo-img" alt="" width="36" height="36">
+        <span class="cleanplaats-card-copy">
+            <span class="cleanplaats-card-title">${title}</span>
+            <span class="cleanplaats-card-text">${status.sub}</span>
         </span>
     </button>`;
 }
@@ -90,6 +89,26 @@ function getAlertsPromoHtml(panelText) {
 function applyAlertsPromoIcon(root) {
     const image = (root || document).querySelector('.cleanplaats-alerts-promo-img');
     if (image) image.src = browserAPI.runtime.getURL('icons/alert-icon.png');
+    placePanelHedgehog(root);
+}
+
+/**
+ * There is one hedgehog in the panel. It sits with the search assistant, and
+ * moves to Zoekopdrachten when something new was found or on the first visit;
+ * the stylesheet then shows the laptop with the assistant instead.
+ */
+function placePanelHedgehog(root) {
+    const card = (root || document).querySelector('[data-hedgehog]');
+    if (card && !card.querySelector('.cleanplaats-card-scene')) {
+        card.append(panelScene(assistantHedgehog(card.dataset.hedgehog)));
+    }
+}
+
+// The things stand on a shelf that runs out of the card on the right.
+function panelScene(...things) {
+    return assistantSvg('svg', { class: 'cleanplaats-card-scene', viewBox: '0 0 50 24', width: 100, height: 48, 'aria-hidden': 'true' },
+        assistantSvg('rect', { x: 0, y: 21, width: 50, height: 3, fill: '#8c4a2a' }),
+        assistantSvg('g', { transform: 'translate(11 0)' }, things));
 }
 
 function dismissAlertsPromoIntro() {
@@ -139,7 +158,7 @@ function showAlertsEmailInvite(email) {
     const panelText = getPanelLocaleText();
     const invite = document.createElement('div');
     invite.id = 'cleanplaats-alerts-email-invite';
-    invite.className = 'cleanplaats-alerts-promo cleanplaats-alerts-promo-invite';
+    invite.className = 'cleanplaats-alerts-promo-pitch cleanplaats-alerts-promo-invite';
     invite.innerHTML = DOMPurify.sanitize(`
         <p class="cleanplaats-alerts-promo-text">${panelText.alertsEmailInviteText}</p>
         <div class="cleanplaats-alerts-promo-actions">
@@ -229,7 +248,7 @@ function getDonationSectionHtml(panelText) {
                 target="_blank"
                 rel="noopener"
                 title="${panelText.supportTitle}"
-            ><span class="cleanplaats-bmc-emoji">☕</span><span class="cleanplaats-bmc-text">${panelText.supportButton}</span></a>
+            >${alertIcon('cup', 18)}<span class="cleanplaats-bmc-text">${panelText.supportButton}</span></a>
             <button class="cleanplaats-donation-nudge-dismiss" id="cleanplaats-donation-dismiss">${panelText.donationNudgeDismiss}</button>
         </div>`;
     }
@@ -239,7 +258,7 @@ function getDonationSectionHtml(panelText) {
         target="_blank"
         rel="noopener"
         title="${panelText.supportTitle}"
-    ><span class="cleanplaats-bmc-emoji">☕</span><span class="cleanplaats-bmc-text">${panelText.supportButton}</span></a>`;
+    >${alertIcon('cup', 18)}<span class="cleanplaats-bmc-text">${panelText.supportButton}</span></a>`;
 }
 
 function wireDonationNudgeEvents() {
@@ -301,6 +320,8 @@ function createControlPanel() {
         updateCollapsedPanelIcon(panel);
     }
 
+    loadAssistantFonts();
+
     const panelText = getPanelLocaleText();
     const reviewCTA = getReviewCTAConfig();
 
@@ -326,34 +347,10 @@ function createControlPanel() {
                         data-theme="${CLEANPLAATS.settings.darkMode ? 'dark' : 'light'}"
                         title="${panelText.darkModeTooltip}"
                     >
-                        <span class="cleanplaats-theme-toggle-track" aria-hidden="true">
-                            <span class="cleanplaats-theme-toggle-icon cleanplaats-theme-toggle-icon-moon">
-                                <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                    <path d="M14.8 2.2a.75.75 0 0 1 .79 1.07A8.25 8.25 0 1 0 20.73 8.4a.75.75 0 0 1 1.07.79A9.75 9.75 0 1 1 14.8 2.2Z" fill="currentColor"></path>
-                                </svg>
-                            </span>
-                            <span class="cleanplaats-theme-toggle-icon cleanplaats-theme-toggle-icon-sun">
-                                <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="4.25" fill="currentColor"></circle>
-                                    <path d="M12 1.75a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0v-2a.75.75 0 0 1 .75-.75Zm0 17.75a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0v-2a.75.75 0 0 1 .75-.75Zm10.25-7.5a.75.75 0 0 1-.75.75h-2a.75.75 0 0 1 0-1.5h2a.75.75 0 0 1 .75.75ZM4.5 12.75h-2a.75.75 0 0 1 0-1.5h2a.75.75 0 0 1 0 1.5Zm14.42 6.73a.75.75 0 0 1-1.06 0l-1.42-1.41a.75.75 0 0 1 1.06-1.06l1.42 1.41a.75.75 0 0 1 0 1.06Zm-11.36-11.36a.75.75 0 0 1-1.06 0L5.08 6.7a.75.75 0 1 1 1.06-1.06l1.42 1.42a.75.75 0 0 1 0 1.06Zm0 9.94-1.42 1.41a.75.75 0 1 1-1.06-1.06l1.42-1.41a.75.75 0 0 1 1.06 1.06Zm11.36-11.36-1.42 1.42a.75.75 0 0 1-1.06-1.06l1.42-1.42a.75.75 0 1 1 1.06 1.06Z" fill="currentColor"></path>
-                                </svg>
-                            </span>
-                            <span class="cleanplaats-theme-toggle-thumb">
-                                <span class="cleanplaats-theme-toggle-thumb-icon cleanplaats-theme-toggle-thumb-icon-moon">
-                                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                        <path d="M14.8 2.2a.75.75 0 0 1 .79 1.07A8.25 8.25 0 1 0 20.73 8.4a.75.75 0 0 1 1.07.79A9.75 9.75 0 1 1 14.8 2.2Z" fill="currentColor"></path>
-                                    </svg>
-                                </span>
-                                <span class="cleanplaats-theme-toggle-thumb-icon cleanplaats-theme-toggle-thumb-icon-sun">
-                                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="4.25" fill="currentColor"></circle>
-                                        <path d="M12 1.75a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0v-2a.75.75 0 0 1 .75-.75Zm0 17.75a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0v-2a.75.75 0 0 1 .75-.75Zm10.25-7.5a.75.75 0 0 1-.75.75h-2a.75.75 0 0 1 0-1.5h2a.75.75 0 0 1 .75.75ZM4.5 12.75h-2a.75.75 0 0 1 0-1.5h2a.75.75 0 0 1 0 1.5Zm14.42 6.73a.75.75 0 0 1-1.06 0l-1.42-1.41a.75.75 0 0 1 1.06-1.06l1.42 1.41a.75.75 0 0 1 0 1.06Zm-11.36-11.36a.75.75 0 0 1-1.06 0L5.08 6.7a.75.75 0 1 1 1.06-1.06l1.42 1.42a.75.75 0 0 1 0 1.06Zm0 9.94-1.42 1.41a.75.75 0 1 1-1.06-1.06l1.42-1.41a.75.75 0 0 1 1.06 1.06Zm11.36-11.36-1.42 1.42a.75.75 0 0 1-1.06-1.06l1.42-1.42a.75.75 0 1 1 1.06 1.06Z" fill="currentColor"></path>
-                                    </svg>
-                                </span>
-                            </span>
-                        </span>
+                        <span class="cleanplaats-theme-toggle-icon cleanplaats-theme-toggle-icon-moon"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path></svg></span>
+                        <span class="cleanplaats-theme-toggle-icon cleanplaats-theme-toggle-icon-sun"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"></path></svg></span>
                     </button>
-                    <button id="cleanplaats-toggle" class="cleanplaats-toggle" type="button" aria-label="${panelText.panelToggleAriaLabel}">▲</button>
+                    <button id="cleanplaats-toggle" class="cleanplaats-toggle" type="button" aria-label="${panelText.panelToggleAriaLabel}">${alertIcon('chevron', 18)}</button>
                 </div>
             </div>
         </div>
@@ -361,7 +358,10 @@ function createControlPanel() {
             <div class="cleanplaats-panel-views" id="cleanplaats-panel-views">
             <div class="cleanplaats-panel-view" id="cleanplaats-view-filters">
                 ${getAlertsPromoHtml(panelText)}
-                <button id="cleanplaats-open-assistant" class="cleanplaats-button secondary cleanplaats-panel-nav-button" type="button" hidden><span class="cleanplaats-row-label">${ASSISTANT_TEXT.name}</span></button>
+                <button id="cleanplaats-open-assistant" class="cleanplaats-card cleanplaats-card-wall cleanplaats-assistant-entry" type="button" hidden>
+                    <span class="cleanplaats-card-title">${ASSISTANT_TEXT.name}</span>
+                    <span class="cleanplaats-card-text">${ASSISTANT_TEXT.title}</span>
+                </button>
                 <div class="cleanplaats-options">
                     <div class="cleanplaats-section-title">${panelText.optionsTitle}</div>
                     <div class="cleanplaats-option">
@@ -425,8 +425,18 @@ function createControlPanel() {
                             <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.bidsTooltip}">?</span>
                         </label>
                     </div>
+                    <div class="cleanplaats-option" id="cleanplaats-assistant-option" hidden>
+                        <label class="cleanplaats-switch">
+                            <input type="checkbox" id="showAssistantBar" ${CLEANPLAATS.settings.showAssistantBar ? 'checked' : ''}>
+                            <span class="cleanplaats-switch-slider"></span>
+                        </label>
+                        <label for="showAssistantBar" class="cleanplaats-option-label">
+                            <span class="cleanplaats-option-label-text">${panelText.assistantBarLabel}</span>
+                            <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.assistantBarTooltip}">?</span>
+                        </label>
+                    </div>
                     <div class="cleanplaats-option cleanplaats-results-dropdown-row">
-                        <label for="cleanplaats-results-dropdown" class="cleanplaats-option-label" style="min-width:120px;">${panelText.resultsPerPageLabel}</label>
+                        <label for="cleanplaats-results-dropdown" class="cleanplaats-option-label">${panelText.resultsPerPageLabel}</label>
                         <select id="cleanplaats-results-dropdown" class="cleanplaats-results-dropdown">
                             <option value="30" ${CLEANPLAATS.settings.resultsPerPage == 30 ? 'selected' : ''}>30</option>
                             <option value="50" ${CLEANPLAATS.settings.resultsPerPage == 50 ? 'selected' : ''}>50</option>
@@ -434,7 +444,7 @@ function createControlPanel() {
                         </select>
                     </div>
                     <div class="cleanplaats-option cleanplaats-results-dropdown-row">
-                        <label for="cleanplaats-sort-dropdown" class="cleanplaats-option-label" style="min-width:120px;">${panelText.defaultSortLabel}</label>
+                        <label for="cleanplaats-sort-dropdown" class="cleanplaats-option-label">${panelText.defaultSortLabel}</label>
                         <select id="cleanplaats-sort-dropdown" class="cleanplaats-results-dropdown">
                             <option value="standard" ${CLEANPLAATS.settings.defaultSortMode == 'standard' ? 'selected' : ''}>${panelText.sortOptions.standard}</option>
                             <option value="date_new_old" ${CLEANPLAATS.settings.defaultSortMode == 'date_new_old' ? 'selected' : ''}>${panelText.sortOptions.date_new_old}</option>
@@ -444,15 +454,16 @@ function createControlPanel() {
                             <option value="distance" ${CLEANPLAATS.settings.defaultSortMode == 'distance' ? 'selected' : ''}>${panelText.sortOptions.distance}</option>
                         </select>
                     </div>
-                    <button id="cleanplaats-open-preferences" class="cleanplaats-button secondary cleanplaats-panel-nav-button" type="button"><span class="cleanplaats-row-icon">${alertIcon('sliders', 16)}</span><span class="cleanplaats-row-label">${panelText.preferencesLabel}</span></button>
+                    <button id="cleanplaats-open-preferences" class="cleanplaats-button secondary cleanplaats-panel-nav-button" type="button"><span class="cleanplaats-row-icon">${alertIcon('sliders', 17)}</span><span class="cleanplaats-row-label">${panelText.preferencesLabel}</span></button>
                 </div>
 
                 ${CLEANPLAATS.featureFlags.showStats ? `
                 <details class="cleanplaats-stats cleanplaats-stats-compact" id="cleanplaats-stats" ${CLEANPLAATS.panelState.statsExpanded ? 'open' : ''}>
                     <summary class="cleanplaats-stats-summary">
-                        <span class="cleanplaats-section-title">${panelText.statsTitle}</span>
+                        <span class="cleanplaats-row-icon">${alertIcon('eyeOff', 17)}</span>
+                        <span class="cleanplaats-row-label">${panelText.statsTitle}</span>
                         <span class="cleanplaats-stat-value" id="cleanplaats-total-count-stats">0</span>
-                        <svg class="cleanplaats-stats-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        ${alertIcon('chevron', 14)}
                     </summary>
                     <div class="cleanplaats-stats-grid">
                         <div class="cleanplaats-stat-item">
@@ -493,10 +504,10 @@ function createControlPanel() {
 
                 <div class="cleanplaats-section-title cleanplaats-section-title-next">${panelText.manageSectionTitle}</div>
                 <div class="cleanplaats-manage-list">
-                    <button id="cleanplaats-manage-terms" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('type', 16)}</span><span class="cleanplaats-row-label">${panelText.manageTerms}</span></button>
-                    <button id="cleanplaats-manage-blacklist" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('user', 16)}</span><span class="cleanplaats-row-label">${panelText.manageSellers}</span></button>
-                    <button id="cleanplaats-manage-blocked-listings" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('tag', 16)}</span><span class="cleanplaats-row-label">${panelText.manageBlockedListings}</span></button>
-                    <button id="cleanplaats-manage-categories" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('grid', 16)}</span><span class="cleanplaats-row-label">${panelText.manageCategories}</span></button>
+                    <button id="cleanplaats-manage-terms" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('type', 17)}</span><span class="cleanplaats-row-label">${panelText.manageTerms}</span></button>
+                    <button id="cleanplaats-manage-blacklist" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('user', 17)}</span><span class="cleanplaats-row-label">${panelText.manageSellers}</span></button>
+                    <button id="cleanplaats-manage-blocked-listings" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('tag', 17)}</span><span class="cleanplaats-row-label">${panelText.manageBlockedListings}</span></button>
+                    <button id="cleanplaats-manage-categories" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('grid', 17)}</span><span class="cleanplaats-row-label">${panelText.manageCategories}</span></button>
                 </div>
                 ${getDonationSectionHtml(panelText)}
             <div class="cleanplaats-contact-grid">
@@ -539,7 +550,7 @@ function createControlPanel() {
                     title="${panelText.reviewAriaLabel(reviewCTA.linkLabel)}"
                     aria-label="${panelText.reviewAriaLabel(reviewCTA.linkLabel)}"
                 >
-                    <span class="cleanplaats-contact-icon" aria-hidden="true">★</span>
+                    <span class="cleanplaats-contact-icon" aria-hidden="true">${alertIcon('star', 17)}</span>
                     <span class="cleanplaats-contact-title">${panelText.reviewLabel}</span>
                 </a>
             </div>
@@ -565,16 +576,6 @@ function createControlPanel() {
                         <label for="expandPanelOnPageLoad" class="cleanplaats-option-label">
                             <span class="cleanplaats-option-label-text">${panelText.expandPanelOnPageLoadLabel}</span>
                             <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.expandPanelOnPageLoadTooltip}">?</span>
-                        </label>
-                    </div>
-                    <div class="cleanplaats-option cleanplaats-option-preference" id="cleanplaats-assistant-option" hidden>
-                        <label class="cleanplaats-switch">
-                            <input type="checkbox" id="showAssistantBar" ${CLEANPLAATS.settings.showAssistantBar ? 'checked' : ''}>
-                            <span class="cleanplaats-switch-slider"></span>
-                        </label>
-                        <label for="showAssistantBar" class="cleanplaats-option-label">
-                            <span class="cleanplaats-option-label-text">${panelText.assistantBarLabel}</span>
-                            <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.assistantBarTooltip}">?</span>
                         </label>
                     </div>
                     <div class="cleanplaats-option cleanplaats-option-preference">
@@ -1062,8 +1063,6 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     if (!panel || panel.classList.contains('animating')) return;
     if (CLEANPLAATS.panelState.isCollapsed === targetCollapsed) return;
 
-    const toggle = document.getElementById('cleanplaats-toggle');
-
     // Anchored sub-modals (blacklist/terms/blocked listings) hang off the panel,
     // so fold them away with it. The alerts modal is intentionally left alone —
     // it lives independently and manages the panel itself.
@@ -1104,10 +1103,6 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
                 : 'cleanplaats-view-filters'
         );
         syncPanelViewContainerHeight(activeViewEl);
-    }
-
-    if (toggle) {
-        toggle.textContent = targetCollapsed ? '▲' : '▼';
     }
 
     const fallbackTimeout = setTimeout(() => {

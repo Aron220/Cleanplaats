@@ -1,0 +1,864 @@
+/* How the Cleanplaats panel looks: the warm paper, letters and pine green of
+   cleanplaats.com, by day and by night. Pine says on or new, orange is for the
+   one main button, and pixels are only for the hedgehog and its things.
+
+   Where the panel sits and how it folds is in content.css. What opens from it
+   (sellers, terms, categories) lives inside the panel's element but keeps its
+   own style, so everything here is about the header and .cleanplaats-panel-views. */
+
+#cleanplaats-panel {
+    --cpp-ink: #33231f;
+    --cpp-soft: #6b5349;
+    --cpp-paper: #fffaf5;
+    --cpp-card: #ffffff;
+    --cpp-mist: #fdf0e4;
+    --cpp-wall: #ffe9cf;
+    --cpp-line: #eadbcd;
+    --cpp-edge: #a08d83;
+    --cpp-pine: #1f5e4b;
+    --cpp-on-pine: #ffffff;
+    --cpp-thumb: #ffffff;
+    --cpp-display: 'Cleanplaats Display', 'Cleanplaats Text', system-ui, sans-serif;
+    --cpp-text: 'Cleanplaats Text', system-ui, sans-serif;
+}
+
+#cleanplaats-panel.cleanplaats-dark-mode {
+    --cpp-ink: #fdf0e4;
+    --cpp-soft: #d9bfac;
+    --cpp-paper: #2f2122;
+    --cpp-card: #372829;
+    --cpp-mist: #463433;
+    --cpp-wall: #4b3736;
+    --cpp-line: #5f4a47;
+    --cpp-edge: #a68d83;
+    --cpp-pine: #8fcbb3;
+    --cpp-on-pine: #2f2122;
+    --cpp-thumb: #5f4a47;
+}
+
+#cleanplaats-panel:not(.collapsed) {
+    background: var(--cpp-paper);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px #33231f1f, 0 12px 32px -8px #33231f59;
+}
+
+#cleanplaats-panel.cleanplaats-dark-mode:not(.collapsed) {
+    box-shadow: 0 0 0 1px #ffffff14, 0 12px 32px -8px #000000b3;
+}
+
+#cleanplaats-panel .cleanplaats-header,
+#cleanplaats-panel .cleanplaats-panel-views {
+    color: var(--cpp-ink);
+    font: 400 14px/20px var(--cpp-text);
+    letter-spacing: normal;
+    text-align: left;
+}
+
+#cleanplaats-panel .cleanplaats-header *,
+#cleanplaats-panel .cleanplaats-panel-views * {
+    box-sizing: border-box;
+}
+
+#cleanplaats-panel .cleanplaats-header button,
+#cleanplaats-panel .cleanplaats-panel-views :is(button, select, input, label, p) {
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+}
+
+#cleanplaats-panel .cleanplaats-header button,
+#cleanplaats-panel .cleanplaats-panel-views button {
+    margin: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+#cleanplaats-panel .cleanplaats-header button:focus-visible,
+#cleanplaats-panel .cleanplaats-panel-views :is(button, a, select, summary, input):focus-visible {
+    outline: 2px solid var(--cpp-pine);
+    outline-offset: -2px;
+}
+
+/* ===== Header ===== */
+
+#cleanplaats-panel .cleanplaats-header {
+    border-bottom-color: var(--cpp-line);
+}
+
+#cleanplaats-panel:not(.collapsed) .cleanplaats-header {
+    padding: 13px 15px;
+}
+
+#cleanplaats-panel .cleanplaats-header-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+#cleanplaats-panel .cleanplaats-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: inherit;
+    font: 600 18px/24px var(--cpp-display);
+    letter-spacing: -0.01em;
+}
+
+#cleanplaats-panel .cleanplaats-header h3::before {
+    display: none;
+}
+
+#cleanplaats-panel .cleanplaats-header-logo {
+    display: block;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+}
+
+#cleanplaats-panel .cleanplaats-header-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+}
+
+#cleanplaats-panel .cleanplaats-toggle {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-toggle:hover {
+    background: var(--cpp-mist);
+}
+
+/* A click on the drawing has to count as a click on the button. */
+#cleanplaats-panel .cleanplaats-toggle svg {
+    pointer-events: none;
+}
+
+#cleanplaats-panel .cleanplaats-header .cleanplaats-theme-toggle {
+    position: relative;
+    display: block;
+    width: 52px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--cpp-line);
+    border-radius: 14px;
+    background: var(--cpp-mist);
+    color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-theme-toggle:focus-visible {
+    outline-offset: 2px;
+}
+
+/* The knob lies under the two icons and moves to the one that is on. */
+#cleanplaats-panel .cleanplaats-theme-toggle::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--cpp-thumb);
+    box-shadow: 0 1px 2px #33231f40;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#cleanplaats-panel .cleanplaats-theme-toggle[data-theme="light"]::before {
+    transform: translateX(24px);
+}
+
+#cleanplaats-panel .cleanplaats-theme-toggle-icon {
+    position: absolute;
+    top: 6px;
+    width: 14px;
+    height: 14px;
+}
+
+#cleanplaats-panel .cleanplaats-theme-toggle-icon svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+#cleanplaats-panel .cleanplaats-theme-toggle-icon-moon { left: 6px; }
+#cleanplaats-panel .cleanplaats-theme-toggle-icon-sun { right: 6px; }
+#cleanplaats-panel [data-theme="light"] .cleanplaats-theme-toggle-icon-sun { color: #8a460c; }
+#cleanplaats-panel [data-theme="dark"] .cleanplaats-theme-toggle-icon-moon { color: #fabd7c; }
+
+/* ===== Content ===== */
+
+/* The rows keep their width whether or not there is a scrollbar: it fits in the
+   room on the right. */
+#cleanplaats-panel:not(.collapsed) .cleanplaats-content {
+    padding: 14px 0 16px 15px;
+    scrollbar-color: var(--cpp-edge) transparent;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views {
+    width: calc(min(280px, 90vw) - 30px);
+}
+
+/* ===== The two cards at the top ===== */
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    overflow: hidden;
+    border: 1px solid var(--cpp-line);
+    border-radius: 12px;
+    background: var(--cpp-card);
+}
+
+#cleanplaats-panel .cleanplaats-card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 16px/22px var(--cpp-display);
+}
+
+#cleanplaats-panel .cleanplaats-card-text {
+    display: block;
+    color: var(--cpp-soft);
+    font-size: 13px;
+    line-height: 17px;
+}
+
+#cleanplaats-panel .cleanplaats-card-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-img {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views button.cleanplaats-card:hover {
+    border-color: var(--cpp-edge);
+}
+
+/* With the shelf: something lives here. */
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-card-wall {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-height: 88px;
+    padding: 12px 92px 12px 14px;
+    border: 0;
+    background: var(--cpp-wall);
+}
+
+#cleanplaats-panel .cleanplaats-card-scene {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    shape-rendering: crispEdges;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-count {
+    margin-top: 4px;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: var(--cpp-pine);
+    color: var(--cpp-on-pine);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-pitch {
+    padding: 12px 14px 14px;
+    border: 1px solid var(--cpp-line);
+    border-radius: 12px;
+    background: var(--cpp-card);
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-intro .cleanplaats-card {
+    border-radius: 12px 12px 0 0;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-intro .cleanplaats-alerts-promo-pitch {
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-invite {
+    margin-top: 8px;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-text {
+    margin: 0 0 12px;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-promo-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start {
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #f0913f;
+    color: #33231f;
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:hover {
+    background: #e6842f;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:focus-visible {
+    outline: 2px solid var(--cpp-ink);
+    outline-offset: 2px;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-later {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-later:hover {
+    background: var(--cpp-mist);
+}
+
+/* ===== The search assistant and its hedgehog ===== */
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-assistant-entry {
+    margin-top: 8px;
+}
+
+#cleanplaats-panel .cleanplaats-assistant-entry .cpz-icon-arrow {
+    flex: none;
+    transition: transform 0.15s ease;
+}
+
+#cleanplaats-panel .cleanplaats-assistant-entry:hover .cpz-icon-arrow {
+    transform: translateX(4px);
+}
+
+#cleanplaats-panel :is(.cleanplaats-entry-sniff, .cleanplaats-entry-laptop) {
+    display: none;
+}
+
+/* Is it with the searches, then only the laptop is here. */
+#cleanplaats-panel .cleanplaats-panel-view:has([data-hedgehog]) .cleanplaats-entry-rest { display: none; }
+#cleanplaats-panel .cleanplaats-panel-view:has([data-hedgehog]) .cleanplaats-entry-laptop { display: inline; }
+
+/* Who switched the bar above the results off gets one quiet line here. */
+#cleanplaats-panel:has(#showAssistantBar:not(:checked)) .cleanplaats-panel-views .cleanplaats-assistant-entry {
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid var(--cpp-line);
+    background: var(--cpp-card);
+}
+
+#cleanplaats-panel:has(#showAssistantBar:not(:checked)) .cleanplaats-assistant-entry .cleanplaats-card-title {
+    justify-content: space-between;
+    width: 100%;
+}
+
+#cleanplaats-panel:has(#showAssistantBar:not(:checked)) .cleanplaats-assistant-entry :is(.cleanplaats-card-text, .cleanplaats-card-scene) {
+    display: none;
+}
+
+/* The four frames of a drawing lie on top of each other. It sits still until
+   someone comes near. */
+#cleanplaats-panel .cpz-frame:not(:first-child) {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #cleanplaats-panel .cleanplaats-card:hover .cpz-frame {
+        animation: cpz-frame 1s infinite step-end;
+    }
+
+    #cleanplaats-panel .cpz-frame:nth-child(2) { animation-delay: -0.75s !important; }
+    #cleanplaats-panel .cpz-frame:nth-child(3) { animation-delay: -0.5s !important; }
+    #cleanplaats-panel .cpz-frame:nth-child(4) { animation-delay: -0.25s !important; }
+
+    #cleanplaats-panel .cleanplaats-panel-view:not(:has([data-hedgehog])) .cleanplaats-assistant-entry:hover .cleanplaats-entry-rest { display: none; }
+    #cleanplaats-panel .cleanplaats-panel-view:not(:has([data-hedgehog])) .cleanplaats-assistant-entry:hover .cleanplaats-entry-sniff { display: inline; }
+}
+
+/* ===== Switches and lists ===== */
+
+#cleanplaats-panel .cleanplaats-section-title {
+    padding: 18px 0 6px;
+    font: 600 14px/20px var(--cpp-display);
+}
+
+#cleanplaats-panel .cleanplaats-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 36px;
+}
+
+#cleanplaats-panel .cleanplaats-option-label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 0;
+    cursor: pointer;
+    user-select: none;
+}
+
+#cleanplaats-panel div.cleanplaats-option-label {
+    cursor: default;
+}
+
+/* The text takes the free width, so every ? lines up in one column on the
+   right, even when a long label wraps. */
+#cleanplaats-panel .cleanplaats-option-label-text {
+    flex: 1;
+    min-width: 0;
+}
+
+#cleanplaats-panel .cleanplaats-tooltip-icon {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin-left: 7px;
+    border-radius: 50%;
+    background: var(--cpp-mist);
+    color: var(--cpp-soft);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    text-align: center;
+    cursor: help;
+}
+
+#cleanplaats-panel .cleanplaats-switch-slider {
+    border: 1.5px solid var(--cpp-edge);
+    border-radius: 10px;
+    background: transparent;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+#cleanplaats-panel .cleanplaats-switch-slider::before {
+    top: 2.5px;
+    bottom: auto;
+    left: 2.5px;
+    width: 12px;
+    height: 12px;
+    background: var(--cpp-edge);
+    transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+#cleanplaats-panel .cleanplaats-switch input:checked + .cleanplaats-switch-slider {
+    border-color: var(--cpp-pine);
+    background: var(--cpp-pine);
+}
+
+#cleanplaats-panel .cleanplaats-switch input:checked + .cleanplaats-switch-slider::before {
+    background: var(--cpp-on-pine);
+    transform: translateX(16px);
+}
+
+#cleanplaats-panel .cleanplaats-switch input:focus-visible + .cleanplaats-switch-slider {
+    outline: 2px solid var(--cpp-ink);
+    outline-offset: -4px;
+}
+
+#cleanplaats-panel .cleanplaats-results-dropdown-row {
+    min-height: 44px;
+    gap: 6px;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views :is(.cleanplaats-results-dropdown, .cleanplaats-threshold-input) {
+    height: 34px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--cpp-edge);
+    border-radius: 8px;
+    background: var(--cpp-card);
+    color: var(--cpp-ink);
+    color-scheme: light;
+}
+
+#cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-panel-views :is(.cleanplaats-results-dropdown, .cleanplaats-threshold-input) {
+    color-scheme: dark;
+}
+
+#cleanplaats-panel .cleanplaats-results-dropdown-row .cleanplaats-results-dropdown {
+    flex: none;
+    width: auto;
+    max-width: 108px;
+    min-width: 72px;
+}
+
+#cleanplaats-panel .cleanplaats-results-dropdown option {
+    background: var(--cpp-card);
+    color: var(--cpp-ink);
+}
+
+/* ===== Rows that lead somewhere ===== */
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-button,
+#cleanplaats-panel .cleanplaats-stats-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 2px 0 0;
+    border-top: 1px solid var(--cpp-line);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+#cleanplaats-panel .cleanplaats-stats-summary::-webkit-details-marker {
+    display: none;
+}
+
+#cleanplaats-panel .cleanplaats-panel-nav-button {
+    margin-top: 8px !important;
+}
+
+#cleanplaats-panel :is(.cleanplaats-manage-list, .cleanplaats-stats) {
+    border-bottom: 1px solid var(--cpp-line);
+}
+
+#cleanplaats-panel .cleanplaats-section-title + .cleanplaats-manage-list {
+    margin-top: 2px;
+}
+
+#cleanplaats-panel .cleanplaats-row-icon {
+    flex: none;
+    color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-panel-views svg {
+    display: block;
+}
+
+#cleanplaats-panel :is(.cleanplaats-row-icon, .cleanplaats-contact-icon, .cleanplaats-bmc-button) svg {
+    stroke-width: 1.75;
+}
+
+#cleanplaats-panel .cleanplaats-row-label {
+    flex: 1;
+    min-width: 0;
+}
+
+#cleanplaats-panel .cleanplaats-button::after,
+#cleanplaats-panel button.cleanplaats-card:not(.cleanplaats-card-wall)::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-top: 1.75px solid var(--cpp-soft);
+    border-right: 1.75px solid var(--cpp-soft);
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+}
+
+#cleanplaats-panel :is(.cleanplaats-button, button.cleanplaats-card):hover::after {
+    transform: translateX(3px) rotate(45deg);
+}
+
+#cleanplaats-panel .cleanplaats-stat-value {
+    color: var(--cpp-pine);
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-stats-summary > svg {
+    flex: none;
+    color: var(--cpp-soft);
+    transition: transform 0.18s ease;
+}
+
+#cleanplaats-panel .cleanplaats-stats[open] .cleanplaats-stats-summary > svg {
+    transform: rotate(180deg);
+}
+
+#cleanplaats-panel .cleanplaats-stats-grid {
+    padding: 0 0 10px 29px;
+}
+
+#cleanplaats-panel .cleanplaats-stat-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+#cleanplaats-panel .cleanplaats-stat-label {
+    color: var(--cpp-soft);
+}
+
+/* ===== Foot ===== */
+
+#cleanplaats-panel .cleanplaats-bmc-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 16px 0 0;
+    padding: 8px 16px;
+    border-radius: 12px;
+    background: var(--cpp-wall);
+    color: var(--cpp-ink);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+#cleanplaats-panel .cleanplaats-bmc-button:hover {
+    box-shadow: inset 0 0 0 1px var(--cpp-edge);
+}
+
+#cleanplaats-panel .cleanplaats-donation-nudge {
+    margin-top: 16px;
+    padding: 12px 14px 8px;
+    border-radius: 12px;
+    background: var(--cpp-wall);
+}
+
+#cleanplaats-panel .cleanplaats-donation-nudge-text {
+    margin: 0 0 12px;
+}
+
+#cleanplaats-panel .cleanplaats-donation-nudge .cleanplaats-bmc-button {
+    margin: 0;
+    background: var(--cpp-card);
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-donation-nudge-dismiss {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 0;
+    color: var(--cpp-soft);
+    font-size: 13px;
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+#cleanplaats-panel .cleanplaats-contact-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 18px;
+}
+
+#cleanplaats-panel .cleanplaats-contact {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--cpp-ink);
+    text-decoration: none;
+}
+
+#cleanplaats-panel .cleanplaats-contact-wide {
+    flex: 1 0 100%;
+}
+
+#cleanplaats-panel .cleanplaats-contact-compact {
+    gap: 8px;
+}
+
+#cleanplaats-panel .cleanplaats-contact-wide + .cleanplaats-contact-compact {
+    gap: 12px;
+}
+
+#cleanplaats-panel .cleanplaats-contact-icon {
+    flex: none;
+    width: 17px;
+    color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-contact-icon svg {
+    width: 17px;
+    height: 17px;
+}
+
+#cleanplaats-panel .cleanplaats-contact-title {
+    display: block;
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-contact-text {
+    display: block;
+    color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-contact:hover .cleanplaats-contact-title {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ===== Voorkeuren ===== */
+
+#cleanplaats-panel .cleanplaats-panel-view-topline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+#cleanplaats-panel .cleanplaats-panel-view-title {
+    font: 600 16px/22px var(--cpp-display);
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-panel-back {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 10px 0 6px;
+    border-radius: 8px;
+    color: var(--cpp-soft);
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-panel-back:hover {
+    background: var(--cpp-mist);
+}
+
+#cleanplaats-panel .cleanplaats-panel-back::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-bottom: 1.75px solid;
+    border-left: 1.75px solid;
+    transform: rotate(45deg);
+}
+
+#cleanplaats-panel .cleanplaats-option-preference {
+    align-items: flex-start;
+    padding: 4px 0;
+    border-top: 1px solid var(--cpp-line);
+}
+
+#cleanplaats-panel .cleanplaats-option-preference .cleanplaats-switch {
+    margin-top: 8px !important;
+}
+
+#cleanplaats-panel .cleanplaats-option-preference .cleanplaats-option-label {
+    align-items: flex-start;
+}
+
+#cleanplaats-panel .cleanplaats-option-preference .cleanplaats-tooltip-icon {
+    margin-top: 1px;
+}
+
+#cleanplaats-panel .cleanplaats-option-preference-block {
+    flex-direction: column;
+    gap: 0;
+    padding-bottom: 12px;
+}
+
+#cleanplaats-panel .cleanplaats-option-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+}
+
+#cleanplaats-panel .cleanplaats-settings-transfer .cleanplaats-option-label {
+    width: 100%;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-inline-button {
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 1px solid var(--cpp-edge);
+    border-radius: 8px;
+    background: var(--cpp-card);
+    color: var(--cpp-ink);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-inline-button:hover:not(:disabled) {
+    background: var(--cpp-mist);
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-inline-button:disabled {
+    cursor: default;
+}
+
+/* Under a preference, in line with the text of its label. */
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-option-sub-button {
+    margin-left: 48px;
+}
+
+#cleanplaats-panel .cleanplaats-settings-transfer-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+#cleanplaats-panel .cleanplaats-threshold-controls {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 6px 8px;
+    width: calc(100% - 48px);
+    margin-left: 48px;
+}
+
+#cleanplaats-panel .cleanplaats-threshold-controls.is-disabled {
+    opacity: 0.5;
+}
+
+#cleanplaats-panel .cleanplaats-threshold-label {
+    grid-column: 1 / -1;
+    color: var(--cpp-soft);
+    font-size: 13px;
+}
+
+#cleanplaats-panel .cleanplaats-threshold-controls :is(input, select) {
+    width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #cleanplaats-panel .cleanplaats-header *,
+    #cleanplaats-panel .cleanplaats-header *::before,
+    #cleanplaats-panel .cleanplaats-panel-views *,
+    #cleanplaats-panel .cleanplaats-panel-views *::before,
+    #cleanplaats-panel .cleanplaats-panel-views *::after {
+        transition: none;
+    }
+}

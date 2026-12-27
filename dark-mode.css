@@ -496,16 +496,12 @@ html.cleanplaats-dark-mode .cleanplaats-feed-hint::before {
   }
 }
 
+/* The panel itself has its own dark colours, in content/panel.css; what opens
+   from it follows the site. */
 .cleanplaats-panel.cleanplaats-dark-mode {
-  background: var(--cleanplaats-dark-bg-elevated);
   color: var(--cleanplaats-dark-text);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
 
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-header,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-content,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact-grid,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stats,
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-blacklist-modal-content,
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-terms-modal-content {
   background: var(--cleanplaats-dark-bg-elevated);
@@ -513,130 +509,6 @@ html.cleanplaats-dark-mode .cleanplaats-feed-hint::before {
   border-color: var(--cleanplaats-dark-border);
 }
 
-/* Zoekopdrachten entry point. In light mode the ink card stands out by being
-   darker than the panel; against the dark panel it has to do the opposite and
-   sit above the surface, so the same card gets a lighter fill plus a hairline
-   to keep its edge readable. */
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo {
-  background: linear-gradient(135deg, #2e3d51 0%, #3b4d66 100%);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(166, 189, 214, 0.16);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-compact:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-compact:focus-visible {
-  background: linear-gradient(135deg, #38495f 0%, #465a76 100%);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  border-color: rgba(166, 189, 214, 0.28);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-title {
-  color: #fff;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-sub {
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-text {
-  color: rgba(255, 255, 255, 0.82);
-}
-
-/* The badge and count keep the brand orange, but the flat tone that reads as
-   an accent on white turns muddy here; lifting it keeps the contrast. */
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-badge,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-count {
-  background: #f2830f;
-  color: #1b232e;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-start {
-  background: #f3f7fb;
-  color: #1b232e;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-alerts-promo-start:hover {
-  background: #fff;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-header h3,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-option-label,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-section-title,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stat-label,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact-title {
-  color: var(--cleanplaats-dark-text);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact-text,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-toggle,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stat-label {
-  color: var(--cleanplaats-dark-text-muted);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stats .cleanplaats-section-title {
-  color: rgba(226, 232, 240, 0.82);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stats .cleanplaats-stat-label {
-  color: rgba(226, 232, 240, 0.74);
-  font-weight: 500;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle {
-  color: var(--cleanplaats-dark-text);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle-track {
-  background: linear-gradient(135deg, #121922 0%, #223041 100%);
-  box-shadow: inset 0 0 0 1px rgba(166, 189, 214, 0.12);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle[data-theme="light"] .cleanplaats-theme-toggle-track {
-  background: linear-gradient(135deg, #466f97 0%, #e1bf63 100%);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle-icon-moon {
-  color: rgba(225, 233, 242, 0.9);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle-icon-sun {
-  color: rgba(255, 215, 109, 0.96);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle-thumb {
-  background: linear-gradient(180deg, #d6e3ef 0%, #b2c4d6 100%);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-theme-toggle[data-theme="light"] .cleanplaats-theme-toggle-thumb {
-  background: linear-gradient(180deg, #fff0ba 0%, #ffcd54 100%);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:focus {
-  color: var(--cleanplaats-dark-link);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:hover .cleanplaats-contact-title,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:focus .cleanplaats-contact-title {
-  color: var(--cleanplaats-dark-link);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:hover .cleanplaats-contact-icon,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact:focus .cleanplaats-contact-icon {
-  color: var(--cleanplaats-dark-link);
-  border-color: rgba(140, 200, 255, 0.22);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact-icon,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-tooltip-icon {
-  background: var(--cleanplaats-dark-bg-soft);
-  color: var(--cleanplaats-dark-text);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-button,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-bmc-button,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-results-dropdown,
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-term-input,
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-add-term-btn,
 .cleanplaats-panel.cleanplaats-dark-mode #cleanplaats-blacklist-close,
@@ -647,51 +519,11 @@ html.cleanplaats-dark-mode .cleanplaats-feed-hint::before {
   border-color: var(--cleanplaats-dark-border);
 }
 
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-results-dropdown {
-  color-scheme: dark;
-  background: var(--cleanplaats-dark-bg-soft);
-  color: var(--cleanplaats-dark-text);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-results-dropdown option,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-results-dropdown optgroup {
-  background: var(--cleanplaats-dark-bg-elevated);
-  color: var(--cleanplaats-dark-text);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-bmc-button {
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-button:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-bmc-button:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-results-dropdown:hover,
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-add-term-btn:hover,
 .cleanplaats-panel.cleanplaats-dark-mode #cleanplaats-blacklist-close:hover,
 .cleanplaats-panel.cleanplaats-dark-mode #cleanplaats-terms-close:hover,
 .cleanplaats-panel.cleanplaats-dark-mode #cleanplaats-categories-close:hover {
   background: #253240;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-button.secondary:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-button.secondary:focus-visible {
-  background: #2b3948;
-  border-color: rgba(166, 189, 214, 0.2);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-bmc-button:hover,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-bmc-button:focus {
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-badge {
-  background: rgba(31, 127, 209, 0.22);
-  color: #b9e0ff;
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-header-logo {
-  background: #f8fafc;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-switch-slider {
@@ -852,12 +684,6 @@ html.cleanplaats-dark-mode .cleanplaats-terms-modal-content li {
   border-color: var(--cleanplaats-dark-border-subtle) !important;
 }
 
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-terms-section,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-contact-grid,
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-stats {
+.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-terms-section {
   border-color: var(--cleanplaats-dark-border-subtle);
-}
-
-.cleanplaats-panel.cleanplaats-dark-mode .cleanplaats-tooltip-icon {
-  background: #363635;
 }

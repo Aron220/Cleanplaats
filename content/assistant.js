@@ -222,9 +222,12 @@ function getAssistantSite() {
 function setupAssistantEntry() {
     const entry = document.getElementById('cleanplaats-open-assistant');
     if (!entry) return;
-    entry.prepend(assistantSvg('svg', {
-        class: 'cleanplaats-assistant-entry-icon', viewBox: '0 0 32 21', width: 32, height: 21, 'aria-hidden': 'true'
-    }, assistantDrawing(CLEANPLAATS_ASSISTANT_HEDGEHOG.rest[0])));
+    entry.querySelector('.cleanplaats-card-title').append(assistantIcon('arrow'));
+    // All three are there; content/panel.css shows the one that fits.
+    entry.append(panelScene(
+        assistantSvg('g', { class: 'cleanplaats-entry-rest' }, assistantHedgehog('rest')),
+        assistantSvg('g', { class: 'cleanplaats-entry-sniff' }, assistantHedgehog('search')),
+        assistantSvg('g', { class: 'cleanplaats-entry-laptop', transform: 'translate(2 2)' }, assistantDrawing(CLEANPLAATS_ASSISTANT_PROPS.laptop))));
     entry.addEventListener('click', event => {
         event.stopPropagation();
         showAssistantAsk();

@@ -81,7 +81,7 @@
           "content/init.js",
           "content.js"
         ],
-        "css": ["content.css", "content/assistant.css"],
+        "css": ["content.css", "content/panel.css", "content/assistant.css"],
         "run_at": "document_end"
       }
     ],

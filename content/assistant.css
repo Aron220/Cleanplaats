@@ -702,21 +702,7 @@ html.cleanplaats-assistant-open .cleanplaats-panel {
 }
 
 /* The entry in the Cleanplaats panel, which has its own style. */
-#cleanplaats-open-assistant {
-    margin: 0 0 14px;
-    justify-content: flex-start;
-}
-
-#cleanplaats-open-assistant::after {
-    margin-left: auto;
-}
-
 #cleanplaats-open-assistant[hidden],
 #cleanplaats-assistant-option[hidden] {
     display: none !important;
-}
-
-.cleanplaats-assistant-entry-icon {
-    flex: none;
-    shape-rendering: crispEdges;
 }
