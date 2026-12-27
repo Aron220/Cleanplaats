@@ -219,6 +219,42 @@ function unhideListingsByTerm(term) {
     });
 }
 
+// What someone hides by hand folds away calmly, so they see which ad went and
+// where the next one comes from. The cards are hidden at once for everything
+// else that looks at them; only the drawing of it takes a moment, see
+// .cleanplaats-leaving in content.css.
+function foldAwayWhatHides(hide) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        hide();
+        return;
+    }
+
+    const inView = [...document.querySelectorAll(CLEANPLAATS_LISTING_SELECTOR)]
+        .filter(card => !card.hasAttribute('data-cleanplaats-hidden'))
+        .map(card => ({ card, rect: card.getBoundingClientRect(), display: getComputedStyle(card).display }))
+        .filter(({ rect }) => rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight);
+    hide();
+
+    inView.filter(({ card }) => card.isConnected && card.hasAttribute('data-cleanplaats-hidden')).forEach(({ card, rect, display }) => {
+        // hideElement() sets this with !important, which no class can undo.
+        card.style.setProperty('display', 'none');
+        card.style.setProperty('--cleanplaats-leaving-display', display);
+        card.classList.add('cleanplaats-leaving');
+
+        // Next to other cards, a lower one would only leave a gap: that one fades.
+        const fillsRow = !inView.some(({ rect: other }) => other.top < rect.bottom && other.bottom > rect.top
+            && (other.left >= rect.right || other.right <= rect.left));
+        const from = { height: `${rect.height}px`, opacity: 1 };
+        const gone = { height: 0, minHeight: 0, marginBlock: 0, paddingBlock: 0, borderBlockWidth: 0, opacity: 0 };
+        const leaving = card.animate(fillsRow ? [from, gone] : { opacity: [1, 0] },
+            { duration: fillsRow ? 300 : 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+        leaving.onfinish = leaving.oncancel = () => {
+            card.classList.remove('cleanplaats-leaving');
+            card.style.removeProperty('--cleanplaats-leaving-display');
+        };
+    });
+}
+
 // sellerId is optional: the buttons on listings and on a detail page can supply
 // one, the "add by name" input in the modal cannot.
 function addSellerToBlacklist(sellerName, sellerId) {
@@ -243,8 +279,10 @@ function addSellersToBlacklist(sellers) {
     CLEANPLAATS.settings.blacklistedSellers.push(...newEntries);
     incrementActionCount(newEntries.length);
     saveSettings().then(() => {
-        performCleanup();
-        injectBlacklistButtons();
+        foldAwayWhatHides(() => {
+            performCleanup();
+            injectBlacklistButtons();
+        });
         updateBlacklistModal();
         refreshDonationNudge();
 
@@ -671,7 +709,7 @@ function addListingToBlocklist(listingId, title) {
     CLEANPLAATS.settings.blockedListings = [...blockedListings, { id: listingId, title: displayTitle }];
     incrementActionCount();
     saveSettings().then(() => {
-        performCleanup();
+        foldAwayWhatHides(performCleanup);
         injectProductDetailBlacklistButton();
         updateBlockedListingsModal();
         refreshDonationNudge();

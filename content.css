@@ -233,6 +233,14 @@
     display: none !important;
   }
 
+  /* Hidden by hand, and still folding away: see foldAwayWhatHides(). */
+  [data-cleanplaats-hidden].cleanplaats-leaving {
+    display: var(--cleanplaats-leaving-display) !important;
+    box-sizing: border-box;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
   .cleanplaats-hidden {
     display: none !important;
     visibility: hidden !important;
@@ -262,7 +270,7 @@
   }
 
   /* Target any list items that might contain ads */
-  li[data-cleanplaats-hidden] {
+  li[data-cleanplaats-hidden]:not(.cleanplaats-leaving) {
       display: none !important;
       margin: 0 !important;
       padding: 0 !important;
@@ -850,7 +858,7 @@
 
 
   /* Ensure removed ads do not leave blank spaces */
-  .hz-Listing[data-cleanplaats-hidden] {
+  .hz-Listing[data-cleanplaats-hidden]:not(.cleanplaats-leaving) {
     display: none !important;
   }
 
@@ -860,8 +868,8 @@
 
   /* The photo grid wraps each card in a bare <li> grid cell, which would stay
      behind as a hole in the grid. */
-  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]),
-  .hz-Listings--photo-view > li:has(> article[data-cleanplaats-hidden]) {
+  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]:not(.cleanplaats-leaving)),
+  .hz-Listings--photo-view > li:has(> article[data-cleanplaats-hidden]:not(.cleanplaats-leaving)) {
     display: none !important;
   }
 
