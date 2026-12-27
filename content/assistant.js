@@ -1,0 +1,700 @@
+/**
+ * The search assistant ("Zoekhulp"): you say what you want in your own words,
+ * and it reads the advertisements and shows the best three.
+ *
+ * This file does the looking up: the searches and the ad pages are fetched
+ * here, from the site the user is already on. The server only gets texts to
+ * judge, a handful of calls per question (see src/assistant.js there): `plan`
+ * turns the question into a search, `pick` says which results are worth
+ * opening, `read` judges one advertisement.
+ *
+ * What it says about an advertisement is always one of the user's own wishes
+ * with a literal quote next to it, never the model's own words.
+ *
+ * Only for accounts the server lets in. The panel stores that when it loads
+ * (rememberAssistantAccess), so nobody else's browser asks the server anything.
+ */
+
+var CLEANPLAATS_ASSISTANT_KEY = 'cleanplaatsAssistant';
+// A page of 100 holds at most 30 advertisements from private sellers; the
+// others are web shops, which most people have hidden. Hence several pages.
+var CLEANPLAATS_ASSISTANT_PAGE = 100;
+var CLEANPLAATS_ASSISTANT_MAX_PAGES = 5;
+var CLEANPLAATS_ASSISTANT_MAX_ADS = 150;
+var CLEANPLAATS_ASSISTANT_LIST = 25;
+var CLEANPLAATS_ASSISTANT_MAX_READ = 18;
+// Ad pages at a time. The same restraint as the bid filter: this is the user's
+// own connection to a site with bot protection.
+var CLEANPLAATS_ASSISTANT_CONCURRENCY = 4;
+var CLEANPLAATS_ASSISTANT_TIMEOUT_MS = 10 * 1000;
+var CLEANPLAATS_ASSISTANT_MAX_QUESTION = 300;
+
+var ASSISTANT_TEXT = {
+    name: 'Zoekhulp',
+    title: 'Zeg wat je zoekt, wij lezen de advertenties',
+    intro: 'Ook wat filters niet kunnen, zoals wat de verkoper in de tekst schrijft.',
+    label: 'Wat zoek je precies?',
+    placeholder: 'ThinkPad met 16 GB, hoogstens € 400, niet kapot',
+    search: 'Zoek de beste',
+    open: 'Laat ons zoeken',
+    examples: 'Bijvoorbeeld',
+    exampleList: ['Racefiets maat 56, geen aluminium frame, tot € 600', 'Eiken eettafel van 2 meter, ophalen in Gelderland'],
+    left: count => (count === 1 ? 'Nog 1 vraag deze maand' : `Nog ${count} vragen deze maand`),
+    small: 'Een computer leest mee en kan zich vergissen. Je vraag en de advertenties worden in de EU gelezen, zonder je naam of e-mailadres.',
+    close: 'Sluiten',
+    change: 'Wijzig',
+    starting: 'Even kijken wat er staat',
+    reading: (done, total) => `${done} van de ${total} gelezen`,
+    readingHint: 'Hoe meer we lezen, hoe meer kleur.',
+    stepSearch: 'Advertenties zoeken op Marktplaats',
+    stepSearched: count => `${assistantAds(count)} bekeken op ${getAlertsSiteName()}`,
+    stepRead: count => (count ? `De ${count} die lijken te passen lezen we helemaal` : 'Lezen wat lijkt te passen'),
+    stepChoose: 'De beste drie kiezen',
+    stop: 'Stop met zoeken',
+    found: count => ['', 'Deze past het best', 'Deze twee passen het best', 'Deze drie passen het best'][count],
+    foundFrom: count => `Uit ${assistantAds(count)}.`,
+    nothing: 'Vandaag staat er niets dat echt past',
+    nothingClosest: count => `We bekeken ${assistantAds(count)}. Deze kwam het dichtst in de buurt.`,
+    nothingAtAll: count => (count ? `We bekeken ${assistantAds(count)}.` : 'Op deze zoekopdracht staan geen advertenties.'),
+    wishes: (met, total) => `${met} van ${total} ${total === 1 ? 'eis' : 'eisen'}`,
+    notSaid: 'staat er niet bij',
+    notMet: 'klopt niet',
+    beware: 'Let op',
+    view: 'Bekijk advertentie',
+    rest: 'Waarom de rest afviel',
+    restOther: count => `${assistantAds(count)} lazen we niet helemaal: aan de titel en het begin van de tekst zagen we dat andere beter pasten.`,
+    restWrong: 'Is iets anders dan je zoekt',
+    restDearer: 'Past ook, maar is duurder',
+    unread: count => `${assistantAds(count)} konden we niet lezen.`,
+    watch: 'Houd nieuwe in de gaten',
+    watchTitle: 'Zullen wij blijven kijken?',
+    watchBody: 'Je krijgt een bericht zodra er iets nieuws op deze zoekopdracht komt. De eisen controleer je dan nog zelf.',
+    watchYes: 'Ja, houd het in de gaten',
+    changeQuestion: 'Pas mijn vraag aan',
+    usedUp: 'Je vragen van deze maand zijn op',
+    usedUpBody: 'Op de eerste van de maand krijg je weer nieuwe. Zelf zoeken en filteren blijft gewoon werken.',
+    usedUpClose: 'Verder zonder',
+    failed: 'Het zoeken lukte niet',
+    failedBody: 'Marktplaats of onze server gaf geen antwoord. Probeer het zo opnieuw.',
+    again: 'Probeer opnieuw',
+    maxPrice: euros => `hoogstens € ${euros.toLocaleString('nl-NL')}`,
+    minPrice: euros => `minstens € ${euros.toLocaleString('nl-NL')}`,
+    hedgehog: {
+        rest: 'Een egel wacht op je vraag',
+        search: 'Een egel snuffelt langs de advertenties',
+        found: 'Een blije egel met een advertentie op zijn stekels',
+        nothing: 'Een opgerolde egel'
+    }
+};
+
+function assistantAds(count) {
+    return `${count.toLocaleString('nl-NL')} ${count === 1 ? 'advertentie' : 'advertenties'}`;
+}
+
+var cleanplaatsAssistant = {
+    allowed: false,
+    left: null,
+    question: '',
+    // The search that is running; replaced and aborted by the next one.
+    controller: null,
+    returnFocusTo: null,
+    fontsLoaded: false
+};
+
+/* ===== Drawing and building ===== */
+
+function assistantNode(tag, attributes = {}, ...children) {
+    const node = document.createElement(tag);
+    Object.entries(attributes).forEach(([name, value]) => {
+        if (value === null || value === undefined || value === false) return;
+        if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+        else node.setAttribute(name, value === true ? '' : value);
+    });
+    node.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+    return node;
+}
+
+function assistantSvg(tag, attributes = {}, ...children) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+    node.append(...children.flat(Infinity));
+    return node;
+}
+
+function assistantDrawing(drawing) {
+    return Object.entries(drawing).map(([fill, d]) => assistantSvg('path', { fill, d }));
+}
+
+function assistantIcon(name) {
+    const [width, height, d] = CLEANPLAATS_ASSISTANT_ICONS[name];
+    return assistantSvg('svg', {
+        class: `cpz-icon cpz-icon-${name}`, viewBox: `0 0 ${width} ${height}`,
+        width: width * 2, height: height * 2, 'aria-hidden': 'true'
+    }, assistantSvg('path', { d, fill: 'currentColor' }));
+}
+
+// The four frames of a mood lie on top of each other; the stylesheet shows
+// them in turn, or only the first for who wants less motion.
+function assistantHedgehog(mood, x = 0, y = 0) {
+    return assistantSvg('g', { transform: `translate(${x} ${y})` },
+        assistantSvg('g', { class: `cpz-hedgehog cpz-is-${mood}` },
+            CLEANPLAATS_ASSISTANT_HEDGEHOG[mood].map(frame =>
+                assistantSvg('g', { class: 'cpz-frame' }, assistantDrawing(frame)))));
+}
+
+function assistantScene(mood, width, height, ...things) {
+    return assistantSvg('svg', {
+        class: 'cpz-scene', viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': ASSISTANT_TEXT.hedgehog[mood]
+    }, things);
+}
+
+function assistantShelf(width, height) {
+    return [
+        assistantSvg('rect', { x: 0, y: height - 3, width, height: 1, fill: '#8c4a2a' }),
+        assistantSvg('rect', { x: 0, y: height - 2, width, height: 2, fill: '#6f3a24' })
+    ];
+}
+
+function assistantRestScene(width) {
+    const shelf = 28;
+    return assistantScene('rest', width, 31, assistantShelf(width, 31),
+        assistantSvg('g', { transform: `translate(4 ${shelf - 19})` }, assistantDrawing(CLEANPLAATS_ASSISTANT_PROPS.laptop)),
+        assistantHedgehog('rest', 37, shelf - 21),
+        width > 76 ? assistantSvg('g', { transform: `translate(70 ${shelf - 8})` }, assistantDrawing(CLEANPLAATS_ASSISTANT_PROPS.chair)) : []);
+}
+
+function assistantButton(label, kind, icon, attributes = {}) {
+    return assistantNode('button', { type: 'button', class: `cpz-button cpz-button-${kind}`, ...attributes },
+        assistantNode('span', {}, label), icon ? assistantIcon(icon) : null);
+}
+
+function loadAssistantFonts() {
+    if (cleanplaatsAssistant.fontsLoaded || typeof FontFace !== 'function') return;
+    cleanplaatsAssistant.fontsLoaded = true;
+    [['Cleanplaats Display', 'wix-madefor-display'], ['Cleanplaats Text', 'wix-madefor-text']].forEach(([family, file]) => {
+        const font = new FontFace(family, `url("${browserAPI.runtime.getURL(`fonts/${file}.woff2`)}")`, { weight: '400 800' });
+        // Without it the site's own letter does the job.
+        font.load().then(loaded => document.fonts.add(loaded)).catch(() => {});
+    });
+}
+
+/* ===== Access ===== */
+
+function rememberAssistantAccess(me) {
+    const allowed = Boolean(me?.assistant);
+    cleanplaatsAssistant.left = allowed ? me.assistant.left : null;
+    if (allowed === cleanplaatsAssistant.allowed) return;
+    cleanplaatsAssistant.allowed = allowed;
+    browserAPI.storage.local.set({ [CLEANPLAATS_ASSISTANT_KEY]: allowed });
+    ensureAssistantBar();
+}
+
+function setupAssistant() {
+    if (!getAssistantSite()) return Promise.resolve();
+    return new Promise(resolve => {
+        browserAPI.storage.local.get(CLEANPLAATS_ASSISTANT_KEY, items => {
+            cleanplaatsAssistant.allowed = Boolean(items?.[CLEANPLAATS_ASSISTANT_KEY]);
+            ensureAssistantBar();
+            resolve();
+        });
+    });
+}
+
+// Dutch only for now, so not on 2ememain.
+function getAssistantSite() {
+    return isAlertsSiteSupported() && !is2ememainLocale();
+}
+
+/* ===== The bar above the results ===== */
+
+function ensureAssistantBar() {
+    const existing = document.getElementById('cleanplaats-assistant-bar');
+    const results = document.querySelector('.hz-Listings, .hz-ContentCards');
+    if (!cleanplaatsAssistant.allowed || !getAssistantSite() || !isSearchResultsPage()) {
+        existing?.remove();
+        return;
+    }
+    if (existing || !results || !isPageHydrated()) return;
+
+    loadAssistantFonts();
+    const input = assistantNode('input', {
+        id: 'cleanplaats-assistant-input', type: 'text', maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION,
+        placeholder: ASSISTANT_TEXT.placeholder, autocomplete: 'off', 'aria-label': ASSISTANT_TEXT.label
+    });
+    input.value = cleanplaatsAssistant.question;
+    const form = assistantNode('form', {
+        class: 'cpz-bar-form',
+        onsubmit: event => {
+            event.preventDefault();
+            askAssistant(input.value);
+        }
+    }, input, assistantButton(ASSISTANT_TEXT.search, 'main', 'arrow', { type: 'submit' }));
+
+    results.insertAdjacentElement('beforebegin', assistantNode('section', {
+        id: 'cleanplaats-assistant-bar', class: 'cpz', 'aria-label': ASSISTANT_TEXT.name
+    },
+    assistantNode('div', { class: 'cpz-bar-top' },
+        assistantNode('div', { class: 'cpz-bar-text' },
+            assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.title),
+            assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.intro)),
+        assistantNode('div', { class: 'cpz-bar-scene' }, assistantRestScene(72))),
+    form,
+    // On a phone the whole question goes in the sheet; the bar only opens it.
+    assistantButton(ASSISTANT_TEXT.open, 'main', 'arrow', { class: 'cpz-button cpz-button-main cpz-bar-open', onclick: showAssistantAsk })));
+}
+
+/* ===== The panel ===== */
+
+function openAssistantPanel(...content) {
+    let panel = document.getElementById('cleanplaats-assistant');
+    if (!panel) {
+        cleanplaatsAssistant.returnFocusTo = document.activeElement;
+        loadAssistantFonts();
+        panel = assistantNode('aside', { id: 'cleanplaats-assistant', class: 'cpz', role: 'dialog', tabindex: -1, 'aria-label': ASSISTANT_TEXT.name },
+            assistantNode('div', { class: 'cpz-head' },
+                assistantNode('img', { src: browserAPI.runtime.getURL('icons/icon.svg'), alt: '', width: 32, height: 32 }),
+                assistantNode('p', { class: 'cpz-name' }, ASSISTANT_TEXT.name),
+                assistantNode('button', { type: 'button', class: 'cpz-close', 'aria-label': ASSISTANT_TEXT.close, onclick: closeAssistant }, assistantIcon('close'))),
+            assistantNode('div', { class: 'cpz-body' }));
+        document.body.append(panel);
+        document.documentElement.classList.add('cleanplaats-assistant-open');
+        document.addEventListener('keydown', handleAssistantKeydown);
+        panel.focus();
+    }
+    const body = panel.querySelector('.cpz-body');
+    body.replaceChildren(...content.flat().filter(Boolean));
+    body.scrollTop = 0;
+    return body;
+}
+
+function closeAssistant() {
+    cleanplaatsAssistant.controller?.abort();
+    cleanplaatsAssistant.controller = null;
+    document.getElementById('cleanplaats-assistant')?.remove();
+    document.documentElement.classList.remove('cleanplaats-assistant-open');
+    document.removeEventListener('keydown', handleAssistantKeydown);
+    if (cleanplaatsAssistant.returnFocusTo?.isConnected) cleanplaatsAssistant.returnFocusTo.focus();
+    cleanplaatsAssistant.returnFocusTo = null;
+}
+
+function handleAssistantKeydown(event) {
+    // The alerts window can lie on top; then Escape is for that one.
+    if (event.key !== 'Escape' || document.documentElement.classList.contains('cleanplaats-alerts-modal-open')) return;
+    closeAssistant();
+}
+
+function assistantAsked() {
+    return assistantNode('div', { class: 'cpz-asked' },
+        assistantNode('p', {}, cleanplaatsAssistant.question),
+        assistantNode('button', { type: 'button', class: 'cpz-link', onclick: showAssistantAsk }, ASSISTANT_TEXT.change));
+}
+
+function assistantSmallPrint() {
+    return assistantNode('div', { class: 'cpz-small' },
+        Number.isFinite(cleanplaatsAssistant.left) ? assistantNode('p', { class: 'cpz-left' }, ASSISTANT_TEXT.left(cleanplaatsAssistant.left)) : null,
+        assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.small));
+}
+
+function showAssistantAsk() {
+    cleanplaatsAssistant.controller?.abort();
+    const field = assistantNode('textarea', {
+        id: 'cleanplaats-assistant-question', rows: 3, maxlength: CLEANPLAATS_ASSISTANT_MAX_QUESTION, placeholder: ASSISTANT_TEXT.placeholder,
+        onkeydown: event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            askAssistant(field.value);
+        }
+    });
+    field.value = cleanplaatsAssistant.question;
+    openAssistantPanel(
+        assistantRestScene(78),
+        assistantNode('div', { class: 'cpz-pad' },
+            assistantNode('div', {},
+                assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.title),
+                assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.intro)),
+            assistantNode('form', {
+                class: 'cpz-ask',
+                onsubmit: event => {
+                    event.preventDefault();
+                    askAssistant(field.value);
+                }
+            },
+            assistantNode('label', { for: 'cleanplaats-assistant-question' }, ASSISTANT_TEXT.label),
+            field,
+            assistantButton(ASSISTANT_TEXT.search, 'main', 'arrow', { type: 'submit' })),
+            assistantNode('div', { class: 'cpz-examples' },
+                assistantNode('p', {}, ASSISTANT_TEXT.examples),
+                ASSISTANT_TEXT.exampleList.map(example => assistantNode('button', {
+                    type: 'button',
+                    onclick: () => {
+                        field.value = example;
+                        field.focus();
+                    }
+                }, example))),
+            assistantSmallPrint()));
+    field.focus();
+}
+
+/** The reading screen. Returns what the search calls to move it along. */
+function showAssistantReading() {
+    const cards = Array.from({ length: CLEANPLAATS_ASSISTANT_MAX_READ }, (_, i) =>
+        assistantSvg('g', { class: 'cpz-card', transform: `translate(${3 + i * 4} 4)` },
+            assistantSvg('rect', { width: 3, height: 5, class: 'cpz-card-paper' }),
+            assistantSvg('rect', { x: 0, y: 0, width: 3, height: 3, class: `cpz-card-picture cpz-tone-${i % 4}` })));
+    const title = assistantNode('h2', { class: 'cpz-title' }, ASSISTANT_TEXT.starting);
+    const steps = [ASSISTANT_TEXT.stepSearch, ASSISTANT_TEXT.stepRead(0), ASSISTANT_TEXT.stepChoose].map(text =>
+        assistantNode('li', {}, text));
+    const setStep = current => steps.forEach((step, i) => {
+        step.className = i < current ? 'cpz-done' : (i === current ? 'cpz-now' : '');
+    });
+
+    openAssistantPanel(
+        assistantAsked(),
+        assistantScene('search', 78, 40, assistantShelf(78, 40), cards, assistantHedgehog('search', 22, 16)),
+        assistantNode('div', { class: 'cpz-pad' },
+            assistantNode('div', { role: 'status' }, title, assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.readingHint)),
+            assistantNode('ol', { class: 'cpz-steps' }, steps),
+            assistantButton(ASSISTANT_TEXT.stop, 'line', 'close', { onclick: showAssistantAsk })));
+    cards.forEach(card => card.classList.add('cpz-hidden'));
+    setStep(0);
+
+    return {
+        searched(count) {
+            steps[0].textContent = ASSISTANT_TEXT.stepSearched(count);
+            setStep(1);
+        },
+        reading(done, total) {
+            title.textContent = ASSISTANT_TEXT.reading(done, total);
+            steps[1].textContent = ASSISTANT_TEXT.stepRead(total);
+            cards.forEach((card, i) => {
+                card.classList.toggle('cpz-hidden', i >= total);
+                card.classList.toggle('cpz-read', i < done);
+            });
+            if (done === total) setStep(2);
+        }
+    };
+}
+
+function assistantHero(mood, title, text) {
+    return assistantNode('div', { class: `cpz-hero cpz-hero-${mood}` },
+        assistantNode('div', {},
+            assistantNode('h2', { class: 'cpz-title', role: 'status' }, title),
+            assistantNode('p', { class: 'cpz-soft' }, text)),
+        assistantScene(mood, 32, 21, assistantHedgehog(mood)));
+}
+
+function assistantSentence(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function assistantFact(kind, icon, ...text) {
+    return assistantNode('li', { class: `cpz-fact-${kind}` }, assistantIcon(icon), assistantNode('span', {}, ...text));
+}
+
+function assistantAdCard(result) {
+    const { ad, judged, met } = result;
+    const facts = judged.map(({ wish, meets, quote, price }) => {
+        const start = `${assistantSentence(wish)}: `;
+        if (price) return assistantFact(meets, { yes: 'check', no: 'cross', unknown: 'question' }[meets], start, quote);
+        if (meets === 'yes') return assistantFact('yes', 'check', start, `“${quote}”`);
+        if (meets === 'no') return assistantFact('no', 'cross', start, quote ? `“${quote}”` : ASSISTANT_TEXT.notMet);
+        return assistantFact('unknown', 'question', start, ASSISTANT_TEXT.notSaid);
+    });
+    if (result.warning && !judged.some(({ quote }) => quote === result.warning)) {
+        facts.push(assistantFact('unknown', 'question', `${ASSISTANT_TEXT.beware}: `, `“${result.warning}”`));
+    }
+    return assistantNode('article', { class: 'cpz-ad' },
+        assistantNode('div', { class: 'cpz-ad-top' },
+            assistantNode('div', { class: 'cpz-ad-photo' }, ad.image ? assistantNode('img', {
+                src: ad.image, alt: '', loading: 'lazy', onerror: event => event.target.remove()
+            }) : null),
+            assistantNode('div', {},
+                assistantNode('h3', {}, ad.title),
+                assistantNode('p', {}, assistantNode('strong', {}, ad.price), ' ', assistantNode('span', { class: 'cpz-soft' }, ad.place)),
+                judged.length > 0 ? assistantNode('p', { class: `cpz-met ${met === judged.length ? 'cpz-met-all' : ''}` },
+                    assistantNode('span', { class: 'cpz-blocks', 'aria-hidden': 'true' },
+                        [...judged].sort((a, b) => (b.meets === 'yes') - (a.meets === 'yes')).map(({ meets }, i) =>
+                            assistantNode('i', { class: meets === 'yes' ? 'cpz-block-met' : '', style: `--i: ${i}` }))),
+                    ASSISTANT_TEXT.wishes(met, judged.length)) : null)),
+        facts.length > 0 ? assistantNode('ul', { class: 'cpz-facts' }, facts) : null,
+        // A new tab: the three results are gone once this page is left.
+        assistantNode('a', { class: 'cpz-link', href: ad.url, target: '_blank', rel: 'noopener' }, ASSISTANT_TEXT.view, assistantIcon('arrow')));
+}
+
+function assistantRest(outcome, shown) {
+    const why = result => {
+        if (!result.rightItem) return ASSISTANT_TEXT.restWrong;
+        const missed = result.judged.find(({ meets }) => meets === 'no');
+        if (missed) return `${assistantSentence(missed.wish)}: ${missed.quote ? `“${missed.quote}”` : ASSISTANT_TEXT.notMet}`;
+        const unknown = result.judged.find(({ meets }) => meets === 'unknown');
+        if (unknown) return `${assistantSentence(unknown.wish)}: ${unknown.price ? unknown.quote : ASSISTANT_TEXT.notSaid}`;
+        return result.warning ? `${ASSISTANT_TEXT.beware}: “${result.warning}”` : ASSISTANT_TEXT.restDearer;
+    };
+    const rest = outcome.results.filter(result => !shown.includes(result));
+    const skipped = outcome.seen - outcome.results.length - outcome.unread;
+    if (rest.length === 0 && skipped <= 0 && !outcome.unread) return null;
+    return assistantNode('details', { class: 'cpz-rest' },
+        assistantNode('summary', {}, ASSISTANT_TEXT.rest, assistantIcon('down')),
+        assistantNode('ul', {}, rest.map(result => assistantNode('li', {},
+            assistantNode('a', { href: result.ad.url, target: '_blank', rel: 'noopener' }, result.ad.title),
+            assistantNode('span', { class: 'cpz-soft' }, why(result))))),
+        skipped > 0 ? assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.restOther(skipped)) : null,
+        outcome.unread ? assistantNode('p', { class: 'cpz-soft' }, ASSISTANT_TEXT.unread(outcome.unread)) : null);
+}
+
+function showAssistantOutcome(outcome) {
+    const { best, closest } = rankAssistantResults(outcome.results);
+    const watch = () => watchAssistantSearch(outcome.searchParams);
+    if (best.length > 0) {
+        openAssistantPanel(assistantAsked(),
+            assistantHero('found', ASSISTANT_TEXT.found(best.length), ASSISTANT_TEXT.foundFrom(outcome.seen)),
+            best.map(assistantAdCard),
+            assistantRest(outcome, best),
+            assistantNode('div', { class: 'cpz-pad' },
+                assistantButton(ASSISTANT_TEXT.watch, 'line', 'bell', { onclick: watch }), assistantSmallPrint()));
+        return;
+    }
+    openAssistantPanel(assistantAsked(),
+        assistantHero('nothing', ASSISTANT_TEXT.nothing, (closest ? ASSISTANT_TEXT.nothingClosest : ASSISTANT_TEXT.nothingAtAll)(outcome.seen)),
+        closest ? assistantAdCard(closest) : null,
+        assistantRest(outcome, closest ? [closest] : []),
+        assistantNode('div', { class: 'cpz-pad' },
+            assistantNode('div', {},
+                assistantNode('h3', { class: 'cpz-subtitle' }, ASSISTANT_TEXT.watchTitle),
+                assistantNode('p', {}, ASSISTANT_TEXT.watchBody)),
+            assistantNode('div', { class: 'cpz-buttons' },
+                assistantButton(ASSISTANT_TEXT.watchYes, 'main', 'bell', { onclick: watch }),
+                assistantButton(ASSISTANT_TEXT.changeQuestion, 'line', 'arrow', { onclick: showAssistantAsk })),
+            assistantSmallPrint()));
+}
+
+function showAssistantProblem(error) {
+    const usedUp = error?.status === 429 && cleanplaatsAssistant.left === 0;
+    openAssistantPanel(
+        usedUp ? null : assistantAsked(),
+        assistantHero('nothing', usedUp ? ASSISTANT_TEXT.usedUp : ASSISTANT_TEXT.failed,
+            usedUp ? ASSISTANT_TEXT.usedUpBody : alertsErrorText(error, ASSISTANT_TEXT.failedBody)),
+        assistantNode('div', { class: 'cpz-pad' }, usedUp
+            ? assistantButton(ASSISTANT_TEXT.usedUpClose, 'dark', 'arrow', { onclick: closeAssistant })
+            : assistantNode('div', { class: 'cpz-buttons' },
+                assistantButton(ASSISTANT_TEXT.again, 'main', 'arrow', { onclick: () => askAssistant(cleanplaatsAssistant.question) }),
+                assistantButton(ASSISTANT_TEXT.changeQuestion, 'line', 'arrow', { onclick: showAssistantAsk }))));
+}
+
+/** The create box of the alerts window, filled in with this search. */
+function watchAssistantSearch(searchParams) {
+    closeAssistant();
+    resetAlertCreateDraft();
+    cleanplaatsAlertsRuntime.createFrom = { searchParams, searchUrl: '' };
+    cleanplaatsAlertsRuntime.view = 'alerts';
+    cleanplaatsAlertsRuntime.createOpen = true;
+    showAlertsModal();
+}
+
+/* ===== The search itself ===== */
+
+function askAssistant(raw) {
+    const question = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (question.length < 3) {
+        showAssistantAsk();
+        return Promise.resolve();
+    }
+    cleanplaatsAssistant.controller?.abort();
+    const controller = new AbortController();
+    cleanplaatsAssistant.controller = controller;
+    cleanplaatsAssistant.question = question;
+    const progress = showAssistantReading();
+
+    return initAlertsRuntime()
+        .then(() => runAssistant(question, progress, controller.signal))
+        .then(outcome => {
+            if (!controller.signal.aborted) showAssistantOutcome(outcome);
+        })
+        .catch(error => {
+            if (controller.signal.aborted) return;
+            // No login or no permission to send anything: the alerts window
+            // has the screens to sort that out.
+            if (isAnsweredAlertsError(error) || error?.status === 404) {
+                if (error.status === 404) rememberAssistantAccess(null);
+                closeAssistant();
+                showAlertsModal();
+                return;
+            }
+            console.error('Cleanplaats: Assistant search failed', error);
+            if (error?.status === 429 && !Number.isFinite(cleanplaatsAssistant.left)) cleanplaatsAssistant.left = 0;
+            showAssistantProblem(error);
+        });
+}
+
+function assistantApi(step, body, signal) {
+    return alertsApiFetch(`/api/assistant/${step}`, { method: 'POST', body: JSON.stringify(body), signal });
+}
+
+async function runAssistant(question, progress, signal) {
+    const context = getAlertSearchContext();
+    const plan = await assistantApi('plan', { question, pageTerm: context?.searchParams.query || '' }, signal);
+    cleanplaatsAssistant.left = plan.left;
+
+    const searchParams = assistantSearchParams(plan, context?.searchParams);
+    const found = await fetchAssistantAds(searchParams, signal);
+    progress.searched(found.length);
+    if (found.length === 0) return { seen: 0, unread: 0, results: [], searchParams };
+
+    const wants = { id: plan.id, item: plan.item, wishes: plan.wishes };
+    const lists = [];
+    for (let i = 0; i < found.length; i += CLEANPLAATS_ASSISTANT_LIST) lists.push(found.slice(i, i + CLEANPLAATS_ASSISTANT_LIST));
+    const picks = await Promise.allSettled(lists.map(ads =>
+        assistantApi('pick', { ...wants, ads: ads.map(assistantAdForServer) }, signal)));
+    // One list that failed costs its ads; all of them failing is a failure.
+    if (picks.every(pick => pick.status === 'rejected')) throw picks[0].reason;
+    const byId = new Map(found.map(ad => [ad.id, ad]));
+    const chosen = mergeAssistantPicks(picks.map(pick => pick.value?.read || []))
+        .slice(0, CLEANPLAATS_ASSISTANT_MAX_READ).map(id => byId.get(id));
+
+    const results = [];
+    let done = 0;
+    let lastError = null;
+    progress.reading(0, chosen.length);
+    const queue = [...chosen];
+    await Promise.all(Array.from({ length: CLEANPLAATS_ASSISTANT_CONCURRENCY }, async () => {
+        while (queue.length > 0 && !signal.aborted) {
+            const ad = queue.shift();
+            try {
+                ad.text = await fetchAssistantAdText(ad, signal);
+                const read = await assistantApi('read', { ...wants, ad: assistantAdForServer(ad) }, signal);
+                results.push(judgeAssistantAd(ad, plan, read));
+            } catch (error) {
+                lastError = error;
+            }
+            progress.reading(++done, chosen.length);
+        }
+    }));
+    if (chosen.length > 0 && results.length === 0) throw lastError;
+
+    // In the order they were picked, whichever answered first.
+    results.sort((a, b) => chosen.indexOf(a.ad) - chosen.indexOf(b.ad));
+    return { seen: found.length, unread: chosen.length - results.length, results, searchParams };
+}
+
+/**
+ * The search to run. When the question is about what is on the page, the
+ * page's category and distance still count; its price only while the question
+ * names none.
+ */
+function assistantSearchParams(plan, pageParams) {
+    const params = { query: plan.term };
+    if (plan.sameItem && pageParams) {
+        ['l1CategoryId', 'l2CategoryId', 'postcode', 'distanceMeters'].forEach(key => {
+            if (pageParams[key]) params[key] = pageParams[key];
+        });
+    }
+    const pagePrice = plan.sameItem ? parseAlertPriceRange(pageParams?.attributeRanges) : null;
+    const from = plan.minPrice ? plan.minPrice * 100 : null;
+    const to = plan.maxPrice ? plan.maxPrice * 100 : null;
+    if (from || to) params.attributeRanges = [searchRangeParam('PriceCents', from, to)];
+    else if (pagePrice) params.attributeRanges = [searchRangeParam('PriceCents', pagePrice.min, pagePrice.max)];
+    return params;
+}
+
+async function fetchAssistantAds(searchParams, signal) {
+    const seen = new Set();
+    const ads = [];
+    for (let page = 0; page < CLEANPLAATS_ASSISTANT_MAX_PAGES && ads.length < CLEANPLAATS_ASSISTANT_MAX_ADS; page++) {
+        const { listings, total } = await fetchAssistantPage(searchParams, page * CLEANPLAATS_ASSISTANT_PAGE, signal);
+        listings.forEach(listing => {
+            const id = String(listing.itemId || '').toLowerCase();
+            // "kNN" results are look-alikes the site pads a small search with.
+            if (!/^[am]\d+$/.test(id) || seen.has(id) || listing.reserved || listing.searchType === 'kNN') return;
+            seen.add(id);
+            if (!isApiListingBlocked(listing)) ads.push(readAssistantListing(listing));
+        });
+        if (listings.length === 0 || (page + 1) * CLEANPLAATS_ASSISTANT_PAGE >= total) break;
+    }
+    return ads.slice(0, CLEANPLAATS_ASSISTANT_MAX_ADS);
+}
+
+async function fetchAssistantPage(searchParams, offset, signal) {
+    const params = new URLSearchParams({ limit: String(CLEANPLAATS_ASSISTANT_PAGE), offset: String(offset), viewOptions: 'list-view' });
+    Object.entries(searchParams).forEach(([key, value]) => {
+        if (key === 'l2CategoryId') params.append('l2CategoryIds[]', value);
+        else if (Array.isArray(value)) value.forEach(item => params.append(`${key}[]`, item));
+        else params.set(key, key === 'query' ? quoteAlertPlusTerms(value) : value);
+    });
+    const response = await fetch(`/lrp/api/search?${params}`, { headers: { Accept: 'application/json' }, signal });
+    if (!response.ok) throw new Error(`Search answered ${response.status}`);
+    const data = await response.json();
+    return { listings: data.listings || [], total: Number(data.totalResultCount) || 0 };
+}
+
+function readAssistantListing(listing) {
+    const distance = Number(listing.location?.distanceMeters);
+    const image = String(listing.imageUrls?.[0] || '');
+    const cents = Number(listing.priceInfo?.priceCents) || null;
+    return {
+        id: String(listing.itemId).toLowerCase(),
+        title: String(listing.title || '').replace(/\s+/g, ' ').trim(),
+        cents,
+        price: formatAlertMatchPrice({ price_cents: cents, price_type: listing.priceInfo?.priceType }),
+        place: [listing.location?.cityName, distance >= 1000 ? `${Math.round(distance / 1000)} km` : ''].filter(Boolean).join(', '),
+        attributes: (listing.extendedAttributes || listing.attributes || []).map(attribute => attribute?.value).filter(Boolean),
+        text: String(listing.categorySpecificDescription || listing.description || ''),
+        image: image.startsWith('//') ? `https:${image}` : image,
+        url: new URL(listing.vipUrl || `/${listing.itemId}`, window.location.origin).href
+    };
+}
+
+function assistantAdForServer({ id, title, price, place, attributes, text }) {
+    return { id, title, price, place, attributes, text };
+}
+
+/** The first of every list, then the second of every list, and so on. */
+function mergeAssistantPicks(lists) {
+    const longest = Math.max(0, ...lists.map(list => list.length));
+    return Array.from({ length: longest }, (_, i) => lists.map(list => list[i])).flat().filter(Boolean);
+}
+
+/** The whole text from the ad's own page; the search results stop at 260 characters. */
+async function fetchAssistantAdText(ad, signal) {
+    const url = new URL(ad.url);
+    if (url.origin !== window.location.origin) return ad.text;
+    try {
+        const response = await fetch(url.pathname, {
+            credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(CLEANPLAATS_ASSISTANT_TIMEOUT_MS)])
+        });
+        if (response.status !== 200) return ad.text;
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const description = page.querySelector('[data-collapsable="description"], .Description-description');
+        if (!description) return ad.text;
+        description.querySelectorAll('br').forEach(line => line.replaceWith('\n'));
+        const text = description.textContent.trim();
+        return text.length > ad.text.length - 5 ? text : ad.text;
+    } catch (error) {
+        if (signal.aborted) throw error;
+        return ad.text;
+    }
+}
+
+/** What the server read, plus the price, which needs no reading. */
+function judgeAssistantAd(ad, plan, read) {
+    const judged = plan.wishes.map((wish, i) => ({ wish, ...(read.wishes[i] || { meets: 'unknown', quote: '' }) }));
+    const price = (wish, fits) => judged.unshift({
+        wish, price: true, quote: ad.price, meets: ad.cents ? (fits(ad.cents) ? 'yes' : 'no') : 'unknown'
+    });
+    if (plan.minPrice) price(ASSISTANT_TEXT.minPrice(plan.minPrice), cents => cents >= plan.minPrice * 100);
+    if (plan.maxPrice) price(ASSISTANT_TEXT.maxPrice(plan.maxPrice), cents => cents <= plan.maxPrice * 100);
+    const count = meets => judged.filter(entry => entry.meets === meets).length;
+    return { ad, judged, rightItem: read.rightItem, warning: read.warning, met: count('yes'), missed: count('no') };
+}
+
+/**
+ * The best three that go against nothing you asked: most wishes met first, then
+ * without a drawback before with one, then the cheapest. Without any, the one
+ * that came closest.
+ */
+function rankAssistantResults(results) {
+    const order = (a, b) => a.missed - b.missed || b.met - a.met
+        || Boolean(a.warning) - Boolean(b.warning) || (a.ad.cents ?? Infinity) - (b.ad.cents ?? Infinity) || 0;
+    const right = results.filter(result => result.rightItem).sort(order);
+    const best = right.filter(result => result.missed === 0 && (result.met > 0 || result.judged.length === 0)).slice(0, 3);
+    return { best, closest: best.length > 0 ? null : right[0] || null };
+}

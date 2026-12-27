@@ -275,6 +275,7 @@ function performCleanup() {
 
     updateStatsDisplay();
     updateEmptyPageBanner();
+    ensureAssistantBar();
     updateFeedPause();
     nudgeFeedLoader();
     refreshCategorySuggestions();

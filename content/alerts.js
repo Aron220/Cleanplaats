@@ -117,6 +117,9 @@ var cleanplaatsAlertsRuntime = {
     // whole (after a create, after a row PATCH) and a half-filled form must
     // survive that. Cleared on close and after a successful create.
     createDraft: null,
+    // A search to fill the create box with instead of the page's own; see
+    // watchAssistantSearch(). Cleared on close.
+    createFrom: null,
     // The ad-type filters picked in the create box; see getAlertCreateFilters().
     createFilters: null,
     createFacets: null,
@@ -1501,6 +1504,7 @@ function storeAlertsToken(token) {
         if (token) {
             browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_TOKEN_KEY]: token }, resolve);
         } else {
+            rememberAssistantAccess(null);
             browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_TOKEN_KEY, resolve);
         }
     });
@@ -1612,6 +1616,7 @@ function alertsErrorText(error, fallback = ALERTS_TEXT.errorToast) {
  */
 function getAlertSearchContext() {
     if (!isAlertsSiteSupported()) return null;
+    if (cleanplaatsAlertsRuntime.createFrom) return cleanplaatsAlertsRuntime.createFrom;
 
     const href = window.location.href;
     if (!href.includes('/q/') && !href.includes('/l/')) return null;
@@ -1812,6 +1817,7 @@ function hideAlertsModal() {
     cleanplaatsAlertsRuntime.openAlertMatchesId = null;
     cleanplaatsAlertsRuntime.editingAlert = null;
     cleanplaatsAlertsRuntime.createOpen = false;
+    cleanplaatsAlertsRuntime.createFrom = null;
     // A half-filled create box is about the page it was opened on. Next time
     // that could be a different search entirely, so it starts over.
     resetAlertCreateDraft();
@@ -3333,6 +3339,7 @@ function loadAlertsDashboard() {
         alertsApiFetch('/api/matches')
     ]).then(([me, alertsData, matchesData]) => {
         cleanplaatsAlertsRuntime.me = me;
+        rememberAssistantAccess(me);
         // Only the first load of this panel session decides the cut-off; every
         // refresh after that keeps it, so pressing refresh never clears badges
         // the user hasn't actually looked at yet.

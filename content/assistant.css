@@ -1,0 +1,635 @@
+/* The search assistant: the bar above the results and the panel beside them.
+   Everything lives under .cpz so the site's own styles and ours stay apart. */
+
+.cpz {
+    --cpz-ink: #33231f;
+    --cpz-soft: #6b5349;
+    --cpz-paper: #fffaf5;
+    --cpz-card: #ffffff;
+    --cpz-mist: #fdf0e4;
+    --cpz-wall: #ffe9cf;
+    --cpz-wall-dim: #f3e2d2;
+    --cpz-line: #dcc3ae;
+    --cpz-edge: #8f7d74;
+    --cpz-yes: #1f5e4b;
+    --cpz-unsure: #8a460c;
+    --cpz-orange: #f0913f;
+    --cpz-orange-lit: #fabd7c;
+    --cpz-on-orange: #33231f;
+    --cpz-shelf: #8c4a2a;
+    --cpz-display: 'Cleanplaats Display', 'Cleanplaats Text', system-ui, sans-serif;
+    box-sizing: border-box;
+    color: var(--cpz-ink);
+    background: var(--cpz-paper);
+    font: 400 16px/1.45 'Cleanplaats Text', system-ui, sans-serif;
+    text-align: left;
+}
+
+html.cleanplaats-dark-mode .cpz {
+    --cpz-ink: #fdf0e4;
+    --cpz-soft: #d9bfac;
+    --cpz-paper: #2f2122;
+    --cpz-card: #372829;
+    --cpz-mist: #3f2f2f;
+    --cpz-wall: #4b3736;
+    --cpz-wall-dim: #3f2f2f;
+    --cpz-line: #5f4a47;
+    --cpz-edge: #a68d83;
+    --cpz-yes: #8fcbb3;
+    --cpz-unsure: #fabd7c;
+}
+
+.cpz *,
+.cpz *::before {
+    box-sizing: border-box;
+}
+
+.cpz :is(h2, h3, p, ul, ol, li, form, label, article, details, summary) {
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    list-style: none;
+}
+
+.cpz :is(a, button) {
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+
+.cpz :is(a, button, input, textarea, summary):focus-visible {
+    outline: 3px solid var(--cpz-yes);
+    outline-offset: 2px;
+}
+
+.cpz .cpz-title {
+    font: 500 34px/1.08 var(--cpz-display);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+}
+
+.cpz .cpz-subtitle {
+    margin-bottom: 8px;
+    font: 500 26px/1.15 var(--cpz-display);
+    letter-spacing: -0.02em;
+}
+
+.cpz .cpz-soft {
+    color: var(--cpz-soft);
+}
+
+.cpz .cpz-title + .cpz-soft {
+    margin-top: 8px;
+}
+
+.cpz .cpz-icon {
+    flex: none;
+    overflow: visible;
+}
+
+.cpz .cpz-scene {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--cpz-wall);
+    shape-rendering: crispEdges;
+}
+
+/* ===== Buttons: blocks step in from the left, the arrow takes a hop ===== */
+
+.cpz .cpz-button {
+    --cpz-lit: var(--cpz-mist);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 17px;
+    line-height: 1.3;
+    text-align: left;
+}
+
+.cpz .cpz-button-main {
+    --cpz-lit: var(--cpz-orange-lit);
+    color: var(--cpz-on-orange);
+    background: var(--cpz-orange);
+}
+
+.cpz .cpz-button-dark {
+    --cpz-lit: #6b4a3a;
+    color: #fffaf5;
+    background: #33231f;
+}
+
+.cpz .cpz-button-line {
+    --cpz-lit: var(--cpz-wall);
+    background: var(--cpz-card);
+    box-shadow: inset 0 0 0 1px var(--cpz-edge);
+}
+
+.cpz .cpz-button::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 -24px 0 0;
+    background: var(--cpz-lit);
+    clip-path: polygon(0 0, calc(100% - 24px) 0, calc(100% - 24px) 25%, calc(100% - 8px) 25%, calc(100% - 8px) 50%, calc(100% - 16px) 50%, calc(100% - 16px) 75%, 100% 75%, 100% 100%, 0 100%);
+    transform: translateX(-102%);
+    transition: transform 0.32s steps(9);
+}
+
+.cpz .cpz-button:is(:hover, :focus-visible, :active)::before {
+    transform: none;
+}
+
+.cpz :is(.cpz-icon-arrow, .cpz-icon-bell) {
+    transition: transform 0.24s steps(3);
+}
+
+.cpz :is(.cpz-button, .cpz-link):is(:hover, :focus-visible, :active) :is(.cpz-icon-arrow, .cpz-icon-bell) {
+    transform: translateX(6px);
+}
+
+.cpz .cpz-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cpz .cpz-link:hover {
+    color: var(--cpz-yes);
+}
+
+/* ===== The hedgehog ===== */
+
+.cpz .cpz-frame {
+    opacity: 0;
+    animation: cpz-frame var(--cpz-round) calc(var(--cpz-round) / -4 * var(--cpz-turn)) infinite step-end;
+}
+
+.cpz .cpz-frame:nth-child(1) { --cpz-turn: 4; opacity: 1; }
+.cpz .cpz-frame:nth-child(2) { --cpz-turn: 3; }
+.cpz .cpz-frame:nth-child(3) { --cpz-turn: 2; }
+.cpz .cpz-frame:nth-child(4) { --cpz-turn: 1; }
+.cpz .cpz-is-rest { --cpz-round: 3.2s; }
+.cpz .cpz-is-search { --cpz-round: 1s; }
+.cpz .cpz-is-found { --cpz-round: 1.2s; }
+.cpz .cpz-is-nothing { --cpz-round: 4s; }
+
+@keyframes cpz-frame {
+    0% { opacity: 1; }
+    25%, 100% { opacity: 0; }
+}
+
+.cpz .cpz-scene:is(:hover, :active) .cpz-hedgehog {
+    animation: cpz-hop 0.5s step-end 2;
+}
+
+@keyframes cpz-hop {
+    0%, 100% { transform: translateY(0); }
+    25%, 60% { transform: translateY(-2px); }
+}
+
+/* ===== The bar ===== */
+
+#cleanplaats-assistant-bar {
+    margin: 0 0 16px;
+    overflow: hidden;
+    border: 1px solid var(--cpz-edge);
+    border-radius: 4px;
+    background: var(--cpz-wall);
+}
+
+.cpz .cpz-bar-top {
+    display: flex;
+}
+
+.cpz .cpz-bar-text {
+    flex: 1;
+    align-self: center;
+    padding: 20px 24px;
+}
+
+.cpz .cpz-bar-scene {
+    flex: none;
+    align-self: flex-end;
+    width: 288px;
+}
+
+.cpz .cpz-bar-form {
+    display: flex;
+}
+
+.cpz .cpz-bar-form input {
+    flex: 1;
+    min-width: 0;
+    height: 60px;
+    margin: 0;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 0;
+    color: var(--cpz-ink);
+    background: var(--cpz-card);
+    font: 400 17px 'Cleanplaats Text', system-ui, sans-serif;
+}
+
+.cpz :is(input, textarea)::placeholder {
+    color: var(--cpz-soft);
+    opacity: 1;
+}
+
+.cpz .cpz-ask textarea {
+    position: relative;
+}
+
+.cpz .cpz-ask textarea:focus-visible {
+    z-index: 1;
+}
+
+.cpz .cpz-bar-form :is(input, button):focus-visible {
+    outline-offset: -3px;
+}
+
+.cpz .cpz-bar-form .cpz-button {
+    flex: none;
+    width: 200px;
+    border-radius: 0;
+}
+
+.cpz .cpz-bar-open {
+    display: none;
+    border-radius: 0;
+}
+
+@media (max-width: 700px) {
+    .cpz .cpz-bar-text { padding: 14px 16px; }
+    .cpz .cpz-bar-text .cpz-title { font-size: 22px; }
+    .cpz .cpz-bar-text .cpz-soft,
+    .cpz .cpz-bar-form { display: none; }
+    .cpz .cpz-bar-scene { width: 144px; }
+    .cpz .cpz-bar-open { display: flex; }
+}
+
+/* ===== The panel ===== */
+
+/* Our own bubble would lie on top of it. */
+html.cleanplaats-assistant-open .cleanplaats-panel {
+    display: none !important;
+}
+
+#cleanplaats-assistant {
+    position: fixed;
+    z-index: 2147483640;
+    inset: 0 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    width: min(440px, 100vw);
+    border-left: 1px solid var(--cpz-line);
+    box-shadow: 0 0 40px rgba(51, 35, 31, 0.18);
+    outline: none;
+}
+
+.cpz .cpz-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 6px 10px 20px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-card);
+}
+
+.cpz .cpz-name {
+    flex: 1;
+    font: 600 18px/1.2 var(--cpz-display);
+}
+
+.cpz .cpz-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.cpz .cpz-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.cpz .cpz-asked {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-mist);
+    font-size: 15px;
+}
+
+.cpz .cpz-asked p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cpz .cpz-pad {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 22px 20px 28px;
+}
+
+.cpz .cpz-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cpz .cpz-ask {
+    display: flex;
+    flex-direction: column;
+}
+
+.cpz .cpz-ask label {
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.cpz .cpz-ask textarea {
+    width: 100%;
+    margin: 0;
+    padding: 14px 16px;
+    resize: none;
+    border: 1px solid var(--cpz-edge);
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    color: var(--cpz-ink);
+    background: var(--cpz-card);
+    font: 400 18px/1.45 'Cleanplaats Text', system-ui, sans-serif;
+}
+
+.cpz .cpz-ask .cpz-button {
+    border-radius: 0 0 4px 4px;
+}
+
+.cpz .cpz-examples p {
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.cpz .cpz-examples button {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--cpz-line);
+    background: none;
+    text-align: left;
+    transition: background-color 0.2s steps(3), padding 0.2s steps(3);
+}
+
+.cpz .cpz-examples button:is(:hover, :focus-visible, :active) {
+    padding-left: 9px;
+    background: var(--cpz-wall);
+}
+
+.cpz .cpz-small {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.cpz .cpz-left {
+    font-size: 15px;
+}
+
+/* Reading: every small card is one advertisement, and gets its colour once read. */
+
+.cpz .cpz-hidden { visibility: hidden; }
+.cpz .cpz-card-paper { fill: var(--cpz-wall-dim); }
+.cpz .cpz-card-picture { fill: none; }
+.cpz .cpz-read .cpz-card-paper { fill: #fffaf5; }
+.cpz .cpz-read .cpz-tone-0 { fill: #1f5e4b; }
+.cpz .cpz-read .cpz-tone-1 { fill: #f0913f; }
+.cpz .cpz-read .cpz-tone-2 { fill: #86553a; }
+.cpz .cpz-read .cpz-tone-3 { fill: #7fb09b; }
+
+.cpz .cpz-steps li {
+    position: relative;
+    padding: 12px 0 12px 30px;
+    border-top: 1px solid var(--cpz-line);
+    color: var(--cpz-soft);
+}
+
+.cpz .cpz-steps li::before {
+    content: '';
+    position: absolute;
+    top: 16px;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--cpz-edge);
+}
+
+.cpz .cpz-steps .cpz-done { color: var(--cpz-ink); }
+.cpz .cpz-steps .cpz-done::before { border-color: var(--cpz-yes); background: var(--cpz-yes); }
+.cpz .cpz-steps .cpz-now { color: var(--cpz-ink); font-weight: 600; }
+.cpz .cpz-steps .cpz-now::before { border-color: var(--cpz-ink); background: var(--cpz-orange); }
+
+/* Results */
+
+.cpz .cpz-hero {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 22px 12px 0 20px;
+    border-bottom: 5px solid var(--cpz-shelf);
+    background: var(--cpz-wall);
+}
+
+.cpz .cpz-hero > div {
+    flex: 1;
+    padding-bottom: 22px;
+}
+
+.cpz .cpz-hero .cpz-scene {
+    flex: none;
+    width: 128px;
+    background: none;
+}
+
+.cpz .cpz-hero-nothing {
+    background: var(--cpz-wall-dim);
+}
+
+.cpz .cpz-ad {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 20px 8px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-card);
+}
+
+.cpz .cpz-ad-top {
+    display: flex;
+    gap: 14px;
+}
+
+.cpz .cpz-ad-top > div:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cpz .cpz-ad-photo {
+    flex: none;
+    width: 92px;
+    height: 92px;
+    background: var(--cpz-mist);
+}
+
+.cpz .cpz-ad-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cpz .cpz-ad h3 {
+    font-weight: 600;
+    font-size: 18px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.cpz .cpz-ad strong {
+    font-weight: 600;
+}
+
+.cpz .cpz-met {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--cpz-unsure);
+    font-weight: 600;
+    font-size: 15px;
+}
+
+.cpz .cpz-met-all {
+    color: var(--cpz-yes);
+}
+
+.cpz .cpz-blocks {
+    display: flex;
+    gap: 3px;
+}
+
+.cpz .cpz-blocks i {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--cpz-unsure);
+}
+
+.cpz .cpz-blocks .cpz-block-met {
+    border-color: var(--cpz-yes);
+    background: var(--cpz-yes);
+}
+
+.cpz .cpz-ad:is(:hover, :active) .cpz-blocks i {
+    animation: cpz-hop 0.4s calc(var(--i) * 80ms) step-end;
+}
+
+.cpz .cpz-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.cpz .cpz-facts li {
+    display: flex;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+
+.cpz .cpz-facts .cpz-icon {
+    width: 16px;
+    margin-top: 4px;
+}
+
+.cpz .cpz-fact-yes .cpz-icon { color: var(--cpz-yes); }
+.cpz :is(.cpz-fact-unknown, .cpz-fact-no) .cpz-icon { color: var(--cpz-unsure); }
+
+.cpz .cpz-rest {
+    padding: 0 20px;
+    border-bottom: 1px solid var(--cpz-line);
+    background: var(--cpz-card);
+    font-size: 15px;
+}
+
+.cpz .cpz-rest summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    font-weight: 600;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.cpz .cpz-rest summary::-webkit-details-marker { display: none; }
+.cpz .cpz-rest[open] .cpz-icon { transform: scaleY(-1); }
+
+.cpz .cpz-rest li {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 0;
+    border-top: 1px solid var(--cpz-line);
+    overflow-wrap: anywhere;
+}
+
+.cpz .cpz-rest li a {
+    text-underline-offset: 3px;
+}
+
+.cpz .cpz-rest > p {
+    padding: 10px 0 16px;
+    border-top: 1px solid var(--cpz-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cpz *,
+    .cpz *::before {
+        animation: none !important;
+        transition: none !important;
+    }
+}

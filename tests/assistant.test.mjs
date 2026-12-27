@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+// The parts of the search assistant that need no page: what to search, which
+// results count and in what order they are shown.
+function load(overrides = {}) {
+    const context = vm.createContext({
+        URL, URLSearchParams, console,
+        window: { location: { origin: 'https://www.marktplaats.nl' } },
+        isApiListingBlocked: listing => listing.blocked === true,
+        formatAlertMatchPrice: ({ price_cents: cents }) => `€ ${cents / 100}`,
+        quoteAlertPlusTerms: query => query,
+        searchRangeParam: (key, from, to) => `${key}:${from ?? 'null'}:${to ?? 'null'}`,
+        parseAlertPriceRange: ranges => {
+            const [, min, max] = (ranges?.[0] || '').split(':').map(Number);
+            return ranges ? { min: min || null, max: max || null } : null;
+        },
+        ...overrides
+    });
+    vm.runInContext(readFileSync(new URL('../content/assistant.js', import.meta.url), 'utf8'), context);
+    return context;
+}
+
+const plain = value => JSON.parse(JSON.stringify(value));
+const plan = (extra = {}) => ({ term: 'thinkpad', minPrice: null, maxPrice: 400, wishes: ['minstens 16 GB'], sameItem: true, ...extra });
+const read = (meets, extra = {}) => ({ rightItem: true, warning: '', wishes: [{ meets, quote: meets === 'yes' ? '16GB' : '' }], ...extra });
+
+test('keeps the category and distance of the page only for the same kind of thing', () => {
+    const { assistantSearchParams } = load();
+    const page = { query: 'laptop', l1CategoryId: 322, l2CategoryId: 1236, postcode: '3511AB', distanceMeters: 25000, attributeRanges: ['PriceCents:5000:20000'] };
+    assert.deepEqual(plain(assistantSearchParams(plan(), page)), {
+        query: 'thinkpad', l1CategoryId: 322, l2CategoryId: 1236, postcode: '3511AB', distanceMeters: 25000, attributeRanges: ['PriceCents:null:40000']
+    });
+    assert.deepEqual(plain(assistantSearchParams(plan({ maxPrice: null }), page)).attributeRanges, ['PriceCents:5000:20000']);
+    assert.deepEqual(plain(assistantSearchParams(plan({ sameItem: false }), page)), { query: 'thinkpad', attributeRanges: ['PriceCents:null:40000'] });
+    assert.deepEqual(plain(assistantSearchParams(plan({ maxPrice: null }), null)), { query: 'thinkpad' });
+});
+
+test('reads on through the pages, without hidden, reserved, repeated or look-alike ads', async () => {
+    const asked = [];
+    const { fetchAssistantAds } = load({
+        fetch: async url => {
+            const offset = Number(new URL(url, 'https://www.marktplaats.nl').searchParams.get('offset'));
+            asked.push(offset);
+            const listing = (n, extra) => ({ itemId: `m${n}`, title: `Ad ${n}`, priceInfo: { priceCents: 100 }, vipUrl: `/v/m${n}`, ...extra });
+            return Response.json({
+                totalResultCount: 250,
+                listings: [listing(offset + 1), listing(1), listing(offset + 2, { blocked: true }), listing(offset + 3, { reserved: true }), listing(offset + 4, { searchType: 'kNN' })]
+            });
+        }
+    });
+    const ads = await fetchAssistantAds({ query: 'thinkpad' });
+    assert.deepEqual(asked, [0, 100, 200]);
+    assert.deepEqual(plain(ads.map(ad => ad.id)), ['m1', 'm101', 'm201']);
+    assert.equal(ads[0].url, 'https://www.marktplaats.nl/v/m1');
+});
+
+test('mixes the picks of all lists, best of each first', () => {
+    const { mergeAssistantPicks } = load();
+    assert.deepEqual(plain(mergeAssistantPicks([['a', 'b', 'c'], [], ['d']])), ['a', 'd', 'b', 'c']);
+    assert.deepEqual(plain(mergeAssistantPicks([])), []);
+});
+
+test('checks the price itself, and calls it unknown when there is none', () => {
+    const { judgeAssistantAd } = load();
+    const meets = cents => judgeAssistantAd({ cents, price: '' }, plan(), read('yes')).judged.map(entry => entry.meets);
+    assert.deepEqual(plain(meets(40000)), ['yes', 'yes']);
+    assert.deepEqual(plain(meets(40001)), ['no', 'yes']);
+    assert.deepEqual(plain(meets(null)), ['unknown', 'yes']);
+});
+
+test('shows at most three, fullest first and then cheapest, never one that goes against a wish', () => {
+    const { judgeAssistantAd, rankAssistantResults } = load();
+    const result = (id, cents, answer) => judgeAssistantAd({ id, cents, price: '' }, plan(), answer);
+    const ranked = rankAssistantResults([
+        result('unknown', 1000, read('unknown')),
+        result('against', 1000, read('no')),
+        result('wrong item', 1000, read('yes', { rightItem: false })),
+        result('dear', 30000, read('yes')),
+        result('drawback', 10000, read('yes', { warning: 'kras' })),
+        result('cheap', 20000, read('yes'))
+    ]);
+    assert.deepEqual(plain(ranked.best.map(({ ad }) => ad.id)), ['cheap', 'dear', 'drawback']);
+    assert.equal(ranked.closest, null);
+});
+
+test('names the closest one when nothing fits, and nothing when all are something else', () => {
+    const { judgeAssistantAd, rankAssistantResults } = load();
+    const no = judgeAssistantAd({ id: 'no', cents: 100, price: '' }, plan(), read('no'));
+    const other = judgeAssistantAd({ id: 'other', cents: 100, price: '' }, plan(), read('yes', { rightItem: false }));
+    assert.equal(rankAssistantResults([other, no]).closest.ad.id, 'no');
+    assert.equal(rankAssistantResults([other]).closest, null);
+});
