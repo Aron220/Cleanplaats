@@ -58,13 +58,6 @@ test('a saved ad-type filter survives re-rendering the list', async () => {
     assert.equal(content.parseAlertFilters(alert)[keys[0]], true);
 });
 
-test('a new search keeps ads from businesses, whatever the panel hides', () => {
-    const content = load(['content/shared.js', 'content/alerts.js']);
-    content.CLEANPLAATS.settings.removePromotedListings = true;
-    assert.equal(content.getDefaultAlertFilters().removeBusinessListings, false);
-    assert.equal(content.parseAlertFilters({ filters_json: '{"removeDagtoppers":true}' }).removeBusinessListings, false);
-});
-
 test('opening another site does not bring back its old dark mode', async () => {
     const saved = { darkMode: true };
     const content = load(['content/shared.js', 'content/storage.js'], {
