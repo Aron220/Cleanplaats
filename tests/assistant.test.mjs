@@ -129,3 +129,32 @@ test('calls one the cheapest only when it is, and never on a starting bid', () =
     assert.deepEqual(labels({ cents: 100, fixedPrice: false }), ['Beste keus', '']);
     assert.deepEqual(labels({ cents: 300, fixedPrice: true }, 'Meeste geheugen'), ['Beste keus', 'Meeste geheugen']);
 });
+
+test('types an example letter by letter, and puts its slip right', () => {
+    const { assistantTypingSteps, ASSISTANT_TEXT } = load();
+    const shown = plain(assistantTypingSteps({ text: 'fiets', slip: 'fite' })).map(([text]) => text);
+    assert.deepEqual(shown, ['f', 'fi', 'fit', 'fite', 'fit', 'fi', 'fie', 'fiet', 'fiets']);
+    ASSISTANT_TEXT.typed.forEach(example => {
+        const steps = assistantTypingSteps(example);
+        assert.equal(steps.at(-1)[0], example.text);
+        assert.ok(steps.every(([, pause]) => pause > 0));
+    });
+});
+
+test('has every part and a text for every mood of the hedgehog', () => {
+    const context = load();
+    vm.runInContext(readFileSync(new URL('../content/assistant-art.js', import.meta.url), 'utf8'), context);
+    Object.entries(context.CLEANPLAATS_ASSISTANT_HEDGEHOG).forEach(([mood, frames]) => {
+        assert.equal(frames.length, 4, mood);
+        frames.flat().forEach(([part]) => assert.ok(context.CLEANPLAATS_ASSISTANT_PARTS[part], `${mood}: ${part}`));
+    });
+    Object.keys(context.ASSISTANT_TEXT.hedgehog).forEach(mood => assert.ok(context.CLEANPLAATS_ASSISTANT_HEDGEHOG[mood], mood));
+});
+
+test('says where every ad went, in numbers that add up', () => {
+    const { assistantRestCounts } = load();
+    const results = Array.from({ length: 16 }, (_, id) => ({ ad: { id } }));
+    const counts = plain(assistantRestCounts({ seen: 122, unread: 1, results }, results.slice(0, 3)));
+    assert.deepEqual(counts, { found: 122, skipped: 105, unread: 1, read: 13, shown: 3 });
+    assert.equal(counts.skipped + counts.unread + counts.read + counts.shown, counts.found);
+});
