@@ -111,6 +111,7 @@ Dat script neemt bewust alleen de bestanden van de extensie mee en controleert o
 ```text
 background/         Service worker: URL-regels, blokkeerregels, berichten, levenscyclus
 content/            Content scripts, één module per functie
+fonts/              Lettertype van het paneel (Wix Madefor, SIL Open Font License)
 icons/              Logo's en iconen
 docs/               Afbeeldingen voor deze README (gaan niet mee in de zip)
 background.js       Laadt de background-modules
@@ -131,6 +132,7 @@ package.py          Bouwt de zip voor de winkels
 | `content/bid-listings.js` | Zoekt uit op welke advertenties al geboden is |
 | `content/feed-sellers.js` | Herkent geblokkeerde verkopers in de homepage-feed |
 | `content/alerts.js` | Het scherm voor zoekopdrachten |
+| `content/add-ons.js` | Vaste momenten waarop losse onderdelen kunnen meedoen |
 | `content/seller-verification.js` | De verkoper-check op advertentiepagina's |
 | `content/search-bridge.js` | Leest de zoekdata van de pagina zelf mee |
 | `content/range-filters.js` | Herstelt een prijsfilter van 0, dat de site zelf kwijtraakt |
@@ -162,4 +164,4 @@ Vragen of feedback kan ook per mail: [info@cleanplaats.com](mailto:info@cleanpla
 
 ## Licentie
 
-[MPL-2.0](LICENSE)
+[MPL-2.0](LICENSE). Het lettertype in `fonts/` valt onder de [SIL Open Font License](fonts/OFL.txt).

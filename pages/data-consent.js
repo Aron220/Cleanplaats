@@ -36,12 +36,13 @@ document.getElementById('consent-title').textContent = text.title;
 document.getElementById('consent-body').textContent = text.body;
 
 var button = document.getElementById('consent-button');
-var status = document.getElementById('consent-status');
+// Not `status`: that is window.status, which turns everything into text.
+var statusLine = document.getElementById('consent-status');
 button.textContent = text.button;
 
 function showStatus(message, kind) {
-    status.textContent = message;
-    status.className = kind ? `is-${kind}` : '';
+    statusLine.textContent = message;
+    statusLine.className = kind ? `is-${kind}` : '';
 }
 
 function closeSelf() {

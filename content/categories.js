@@ -457,7 +457,7 @@ function renderCategoriesModal() {
                 ${blocked.length === 0 ? `<li><em>${panelText.categoriesEmpty}</em></li>` : blocked.map(entry => `
                     <li>
                         <span title="${escapeHtmlText(getCategoryEntryLabel(entry))}">${escapeHtmlText(getCategoryEntryLabel(entry))}</span>
-                        <button type="button" class="cleanplaats-unblock-category-btn" data-category-id="${escapeHtmlText(entry.id)}">${panelText.hiddenButton}</button>
+                        <button type="button" class="cleanplaats-unblock-category-btn" data-category-id="${escapeHtmlText(entry.id)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')}
             </ul>
@@ -500,7 +500,7 @@ function renderCategoriesModal() {
                 <div class="cleanplaats-input-help">${panelText.categoriesHelp}</div>
             </div>
 
-            <button type="button" id="cleanplaats-categories-close" style="margin-top:12px;">${panelText.closeButton}</button>
+            <button type="button" id="cleanplaats-categories-close">${panelText.closeButton}</button>
         </div>
     `);
 
@@ -509,8 +509,6 @@ function renderCategoriesModal() {
     };
 
     modal.querySelectorAll('.cleanplaats-unblock-category-btn').forEach(btn => {
-        btn.onmouseover = () => { btn.textContent = panelText.unhideButton; };
-        btn.onmouseout = () => { btn.textContent = panelText.hiddenButton; };
         btn.onclick = () => removeBlockedCategory(btn.dataset.categoryId);
     });
 

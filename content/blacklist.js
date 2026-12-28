@@ -37,7 +37,7 @@ function showTermsModal(triggerButton) {
                 ${titleTerms.length === 0 ? `<li><em>${panelText.termsEmpty}</em></li>` : titleTerms.map(term => `
                     <li>
                         <span title="${escapeHtmlText(term)}">${escapeHtmlText(term)}</span>
-                        <button class="cleanplaats-unblacklist-term-btn" data-term="${escapeHtmlText(term)}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblacklist-term-btn" data-term="${escapeHtmlText(term)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')}
             </ul>
@@ -53,7 +53,7 @@ function showTermsModal(triggerButton) {
                     ${descTerms.length === 0 ? `<li><em>${panelText.descriptionTermsEmpty}</em></li>` : descTerms.map(term => `
                         <li>
                             <span title="${escapeHtmlText(term)}">${escapeHtmlText(term)}</span>
-                            <button class="cleanplaats-unblacklist-description-term-btn" data-term="${escapeHtmlText(term)}">${panelText.hiddenButton}</button>
+                            <button class="cleanplaats-unblacklist-description-term-btn" data-term="${escapeHtmlText(term)}">${panelText.unhideButton}</button>
                         </li>
                     `).join('')}
                 </ul>
@@ -64,7 +64,7 @@ function showTermsModal(triggerButton) {
                 <div class="cleanplaats-input-help">${panelText.descriptionTermInputHelp}</div>
             </div>
 
-            <button id="cleanplaats-terms-close" style="margin-top:12px;">${panelText.closeButton}</button>
+            <button id="cleanplaats-terms-close">${panelText.closeButton}</button>
         </div>
     `);
     if (triggerButton) {
@@ -137,7 +137,7 @@ function updateTermsModal() {
                 : CLEANPLAATS.settings.blacklistedTerms.map(term => `
                     <li>
                         <span title="${escapeHtmlText(term)}">${escapeHtmlText(term)}</span>
-                        <button class="cleanplaats-unblacklist-term-btn" data-term="${escapeHtmlText(term)}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblacklist-term-btn" data-term="${escapeHtmlText(term)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')
         );
@@ -152,7 +152,7 @@ function updateTermsModal() {
                 : CLEANPLAATS.settings.blacklistedDescriptionTerms.map(term => `
                     <li>
                         <span title="${escapeHtmlText(term)}">${escapeHtmlText(term)}</span>
-                        <button class="cleanplaats-unblacklist-description-term-btn" data-term="${escapeHtmlText(term)}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblacklist-description-term-btn" data-term="${escapeHtmlText(term)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')
         );
@@ -161,18 +161,7 @@ function updateTermsModal() {
 }
 
 function setupTermsModalButtons() {
-    const panelText = getPanelLocaleText();
     document.querySelectorAll('.cleanplaats-unblacklist-term-btn').forEach(btn => {
-        btn.onmouseover = () => {
-            btn.style.background = 'green';
-            btn.textContent = panelText.unhideButton;
-        };
-        btn.onmouseout = () => {
-            btn.style.background = '#ff4d4d';
-            btn.textContent = panelText.hiddenButton;
-        };
-        btn.style.background = '#ff4d4d';
-        btn.style.color = 'white';
         btn.onclick = () => {
             const term = btn.dataset.term;
             CLEANPLAATS.settings.blacklistedTerms = CLEANPLAATS.settings.blacklistedTerms.filter(t => t !== term);
@@ -189,16 +178,6 @@ function setupTermsModalButtons() {
 function setupDescriptionTermsModalButtons() {
     const panelText = getPanelLocaleText();
     document.querySelectorAll('.cleanplaats-unblacklist-description-term-btn').forEach(btn => {
-        btn.onmouseover = () => {
-            btn.style.background = 'green';
-            btn.textContent = panelText.unhideButton;
-        };
-        btn.onmouseout = () => {
-            btn.style.background = '#ff4d4d';
-            btn.textContent = panelText.hiddenButton;
-        };
-        btn.style.background = '#ff4d4d';
-        btn.style.color = 'white';
         btn.onclick = () => {
             const term = btn.dataset.term;
             CLEANPLAATS.settings.blacklistedDescriptionTerms = CLEANPLAATS.settings.blacklistedDescriptionTerms.filter(t => t !== term);
@@ -240,6 +219,42 @@ function unhideListingsByTerm(term) {
     });
 }
 
+// What someone hides by hand folds away calmly, so they see which ad went and
+// where the next one comes from. The cards are hidden at once for everything
+// else that looks at them; only the drawing of it takes a moment, see
+// .cleanplaats-leaving in content.css.
+function foldAwayWhatHides(hide) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        hide();
+        return;
+    }
+
+    const inView = [...document.querySelectorAll(CLEANPLAATS_LISTING_SELECTOR)]
+        .filter(card => !card.hasAttribute('data-cleanplaats-hidden'))
+        .map(card => ({ card, rect: card.getBoundingClientRect(), display: getComputedStyle(card).display }))
+        .filter(({ rect }) => rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight);
+    hide();
+
+    inView.filter(({ card }) => card.isConnected && card.hasAttribute('data-cleanplaats-hidden')).forEach(({ card, rect, display }) => {
+        // hideElement() sets this with !important, which no class can undo.
+        card.style.setProperty('display', 'none');
+        card.style.setProperty('--cleanplaats-leaving-display', display);
+        card.classList.add('cleanplaats-leaving');
+
+        // Next to other cards, a lower one would only leave a gap: that one fades.
+        const fillsRow = !inView.some(({ rect: other }) => other.top < rect.bottom && other.bottom > rect.top
+            && (other.left >= rect.right || other.right <= rect.left));
+        const from = { height: `${rect.height}px`, opacity: 1 };
+        const gone = { height: 0, minHeight: 0, marginBlock: 0, paddingBlock: 0, borderBlockWidth: 0, opacity: 0 };
+        const leaving = card.animate(fillsRow ? [from, gone] : { opacity: [1, 0] },
+            { duration: fillsRow ? 300 : 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+        leaving.onfinish = leaving.oncancel = () => {
+            card.classList.remove('cleanplaats-leaving');
+            card.style.removeProperty('--cleanplaats-leaving-display');
+        };
+    });
+}
+
 // sellerId is optional: the buttons on listings and on a detail page can supply
 // one, the "add by name" input in the modal cannot.
 function addSellerToBlacklist(sellerName, sellerId) {
@@ -264,8 +279,10 @@ function addSellersToBlacklist(sellers) {
     CLEANPLAATS.settings.blacklistedSellers.push(...newEntries);
     incrementActionCount(newEntries.length);
     saveSettings().then(() => {
-        performCleanup();
-        injectBlacklistButtons();
+        foldAwayWhatHides(() => {
+            performCleanup();
+            injectBlacklistButtons();
+        });
         updateBlacklistModal();
         refreshDonationNudge();
 
@@ -598,7 +615,7 @@ function showBlacklistModal(triggerButton) {
                 ${sellers.length === 0 ? `<li><em>${panelText.sellersEmpty}</em></li>` : sellers.map(seller => `
                     <li>
                         <span title="${escapeHtmlText(getBlacklistedSellerLabel(seller))}">${escapeHtmlText(getBlacklistedSellerLabel(seller))}</span>
-                        <button class="cleanplaats-unblacklist-btn" data-seller-key="${escapeHtmlText(getBlacklistedSellerKey(seller))}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblacklist-btn" data-seller-key="${escapeHtmlText(getBlacklistedSellerKey(seller))}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')}
             </ul>
@@ -607,7 +624,7 @@ function showBlacklistModal(triggerButton) {
                 <button id="cleanplaats-add-seller" class="cleanplaats-add-term-btn">${panelText.addButton}</button>
             </div>
             <div class="cleanplaats-input-help">${panelText.sellerInputHelp}</div>
-            <button id="cleanplaats-blacklist-close" style="margin-top:10px;">${panelText.closeButton}</button>
+            <button id="cleanplaats-blacklist-close">${panelText.closeButton}</button>
         </div>
     `);
     if (triggerButton) {
@@ -663,7 +680,7 @@ function updateBlacklistModal() {
                 : sellers.map(seller => `
                     <li>
                         <span title="${escapeHtmlText(getBlacklistedSellerLabel(seller))}">${escapeHtmlText(getBlacklistedSellerLabel(seller))}</span>
-                        <button class="cleanplaats-unblacklist-btn" data-seller-key="${escapeHtmlText(getBlacklistedSellerKey(seller))}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblacklist-btn" data-seller-key="${escapeHtmlText(getBlacklistedSellerKey(seller))}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')
         );
@@ -673,18 +690,7 @@ function updateBlacklistModal() {
 }
 
 function setupBlacklistModalButtons() {
-    const panelText = getPanelLocaleText();
     document.querySelectorAll('.cleanplaats-unblacklist-btn').forEach(btn => {
-        btn.onmouseover = () => {
-            btn.style.background = 'green';
-            btn.textContent = panelText.unhideButton;
-        };
-        btn.onmouseout = () => {
-            btn.style.background = '#ff4d4d';
-            btn.textContent = panelText.hiddenButton;
-        };
-        btn.style.background = '#ff4d4d';
-        btn.style.color = 'white';
         btn.onclick = () => {
             const entryKey = btn.dataset.sellerKey;
             const entry = getBlacklistedSellerEntries().find(e => getBlacklistedSellerKey(e) === entryKey);
@@ -703,7 +709,7 @@ function addListingToBlocklist(listingId, title) {
     CLEANPLAATS.settings.blockedListings = [...blockedListings, { id: listingId, title: displayTitle }];
     incrementActionCount();
     saveSettings().then(() => {
-        performCleanup();
+        foldAwayWhatHides(performCleanup);
         injectProductDetailBlacklistButton();
         updateBlockedListingsModal();
         refreshDonationNudge();
@@ -1045,11 +1051,11 @@ function showBlockedListingsModal(triggerButton) {
                 ${listings.length === 0 ? `<li><em>${panelText.blockedListingsEmpty}</em></li>` : listings.map(item => `
                     <li>
                         <span title="${escapeHtmlText(item.title || item.id)}">${escapeHtmlText(item.title || item.id)}</span>
-                        <button class="cleanplaats-unblock-listing-btn" data-listing-id="${escapeHtmlText(item.id)}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblock-listing-btn" data-listing-id="${escapeHtmlText(item.id)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')}
             </ul>
-            <button id="cleanplaats-blocked-listings-close" style="margin-top:10px;">${panelText.closeButton}</button>
+            <button id="cleanplaats-blocked-listings-close">${panelText.closeButton}</button>
         </div>
     `);
 
@@ -1082,7 +1088,7 @@ function updateBlockedListingsModal() {
                 : listings.map(item => `
                     <li>
                         <span title="${escapeHtmlText(item.title || item.id)}">${escapeHtmlText(item.title || item.id)}</span>
-                        <button class="cleanplaats-unblock-listing-btn" data-listing-id="${escapeHtmlText(item.id)}">${panelText.hiddenButton}</button>
+                        <button class="cleanplaats-unblock-listing-btn" data-listing-id="${escapeHtmlText(item.id)}">${panelText.unhideButton}</button>
                     </li>
                 `).join('')
         );
@@ -1091,18 +1097,7 @@ function updateBlockedListingsModal() {
 }
 
 function setupBlockedListingsModalButtons() {
-    const panelText = getPanelLocaleText();
     document.querySelectorAll('.cleanplaats-unblock-listing-btn').forEach(btn => {
-        btn.onmouseover = () => {
-            btn.style.background = 'green';
-            btn.textContent = panelText.unhideButton;
-        };
-        btn.onmouseout = () => {
-            btn.style.background = '#ff4d4d';
-            btn.textContent = panelText.hiddenButton;
-        };
-        btn.style.background = '#ff4d4d';
-        btn.style.color = 'white';
         btn.onclick = () => {
             const listingId = btn.dataset.listingId;
             removeListingFromBlocklist(listingId);

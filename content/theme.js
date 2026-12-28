@@ -64,11 +64,6 @@ function applyDarkModeToDocument(enabled) {
     }
 }
 
-function getCollapsedPanelIconUrl() {
-    const iconPath = CLEANPLAATS.settings.darkMode ? 'icons/darkmode_icon.svg' : 'icons/icon.svg';
-    return browserAPI.runtime.getURL(iconPath);
-}
-
 /* hz-web-ui ships its SVG assets as background-image rules on
    .hz-SvgAsset.hz-SvgAsset<Name> classes, and the filenames carry a build hash we
    cannot predict. Rendering a throwaway element with the class and reading back the
@@ -184,27 +179,6 @@ function syncHeaderLogoForDarkMode(enabled) {
         link.style.removeProperty('background-position');
         link.style.removeProperty('background-size');
     });
-}
-
-function updateCollapsedPanelIcon(panel = document.getElementById('cleanplaats-panel')) {
-    if (!panel) return;
-
-    if (panel.classList.contains('collapsed-ready')) {
-        panel.style.backgroundImage = `url('${getCollapsedPanelIconUrl()}')`;
-        return;
-    }
-
-    panel.style.backgroundImage = '';
-}
-
-function syncDarkModeToggle(enabled) {
-    const toggle = document.getElementById('cleanplaats-theme-toggle');
-    if (!toggle) return;
-
-    const isEnabled = Boolean(enabled);
-    toggle.setAttribute('aria-pressed', isEnabled ? 'true' : 'false');
-    toggle.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
-    toggle.dataset.theme = isEnabled ? 'dark' : 'light';
 }
 
 function isElementVisuallyVisible(element) {

@@ -77,23 +77,6 @@ var cleanplaatsStorageSyncRegistered = false;
 var notificationTimeout;
 var notificationVisible = false;
 
-function getReviewCTAConfig() {
-    const runtimeUrl = browserAPI?.runtime?.getURL ? browserAPI.runtime.getURL('') : '';
-    const isFirefox = runtimeUrl.startsWith('moz-extension://') || navigator.userAgent.includes('Firefox');
-
-    if (isFirefox) {
-        return {
-            linkLabel: 'Firefox Add-ons',
-            url: 'https://addons.mozilla.org/nl/firefox/addon/cleanplaats-marktplaats-filter/reviews/'
-        };
-    }
-
-    return {
-        linkLabel: 'Chrome Web Store',
-        url: 'https://chromewebstore.google.com/detail/cleanplaats-marktplaats-z/peebdbeclpkljmfocjifjpjlngfpfhjp/reviews'
-    };
-}
-
 function is2ememainLocale() {
     return location.hostname.includes('2ememain.be');
 }
@@ -710,25 +693,6 @@ function parseSellerAgeToDays(text) {
     return null;
 }
 
-function getSellerAgeWarningThresholdDays() {
-    const value = Math.max(1, parseInt(CLEANPLAATS.settings.sellerAgeWarningThresholdValue, 10) || 1);
-    const unit = CLEANPLAATS.settings.sellerAgeWarningThresholdUnit;
-
-    if (unit === 'days') {
-        return value;
-    }
-
-    if (unit === 'weeks') {
-        return value * 7;
-    }
-
-    if (unit === 'years') {
-        return value * 365;
-    }
-
-    return value * 30;
-}
-
 function getPanelLocaleText() {
     if (is2ememainLocale()) {
         return {
@@ -827,7 +791,7 @@ function getPanelLocaleText() {
                 ],
                 note: 'Vous voyez un problème ou avez une idée ? Utilisez le lien GitHub dans le panneau.'
             },
-            onboardingTitle: '🎉 Bienvenue sur Cleanplaats !',
+            onboardingTitle: 'Bienvenue sur Cleanplaats !',
             onboardingSteps: [
                 'Cleanplaats supprime automatiquement les publicités et le contenu promotionnel',
                 'Utilisez le panneau en bas à droite pour ajuster le filtrage. Vous ouvrez et fermez le panneau via la flèche en haut.',
@@ -837,8 +801,8 @@ function getPanelLocaleText() {
             onboardingCloseAriaLabel: 'Fermer le message de bienvenue',
             darkModeLabel: 'Mode sombre',
             darkModeTooltip: 'Active un thème sombre pour 2ememain et le panneau Cleanplaats. Expérimental: si la visibilité pose problème, désactivez-le.',
-            resultsPerPageLabel: 'Résultats par page :',
-            defaultSortLabel: 'Tri par défaut :',
+            resultsPerPageLabel: 'Résultats par page',
+            defaultSortLabel: 'Tri par défaut',
             sortOptions: {
                 standard: 'Standard',
                 date_new_old: 'Plus récentes',
@@ -901,7 +865,6 @@ function getPanelLocaleText() {
             termsTitleSectionLabel: 'Dans le titre',
             termsDescriptionSectionLabel: 'Dans la description',
             termsEmpty: 'Aucun terme ajouté',
-            hiddenButton: 'Masqué',
             unhideButton: 'Afficher',
             termInputPlaceholder: 'Saisissez un terme',
             termInputHelp: 'Les annonces sont masquées si ce terme apparaît dans le titre.',
@@ -982,9 +945,9 @@ function getPanelLocaleText() {
             alertsEmailInviteText: 'Vos notifications peuvent maintenant aussi arriver par e-mail.',
             alertsEmailInviteOn: 'Activer',
             alertsPromoTagline: 'Le premier sur une nouvelle annonce',
-            alertsPromoNoAlerts: 'Aucune recherche configurée',
-            alertsPromoActiveCount: n => `${n} recherche${n === 1 ? '' : 's'} active${n === 1 ? '' : 's'}`,
-            alertsPromoNewMatches: n => String(n),
+            alertsPromoNoAlerts: 'Aucune pour l’instant',
+            alertsPromoActiveCount: n => `${n} active${n === 1 ? '' : 's'}`,
+            alertsPromoNewMatches: n => `${n} nouvelle${n === 1 ? '' : 's'}`,
             alertsPromoAriaLabel: 'Ouvrir les recherches',
             alertsPromoAriaLabelWithNew: n => `Ouvrir les recherches, ${n} nouvelle${n === 1 ? '' : 's'} annonce${n === 1 ? '' : 's'} trouvée${n === 1 ? '' : 's'}`
         };
@@ -1098,7 +1061,7 @@ function getPanelLocaleText() {
             ],
             note: 'Zie je een probleem of heb je een idee? Gebruik de GitHub-link in het paneel.'
         },
-        onboardingTitle: '🎉 Welkom bij Cleanplaats!',
+        onboardingTitle: 'Welkom bij Cleanplaats!',
         onboardingSteps: [
             'Cleanplaats verwijdert automatisch advertenties en promotionele content',
             'Gebruik het configuratiescherm rechtsonder om de filtering aan te passen. Je opent en sluit het paneel via het pijltje bovenin.',
@@ -1108,8 +1071,8 @@ function getPanelLocaleText() {
         onboardingCloseAriaLabel: 'Welkomstbericht sluiten',
         darkModeLabel: 'Donkere modus',
         darkModeTooltip: `Schakelt een donker thema in voor ${is2dehands ? '2dehands' : 'Marktplaats'} en het Cleanplaats-paneel. Experimenteel: werkt meestal goed, maar zet het uit als iets slecht leesbaar is.`,
-        resultsPerPageLabel: 'Resultaten per pagina:',
-        defaultSortLabel: 'Standaard sortering:',
+        resultsPerPageLabel: 'Resultaten per pagina',
+        defaultSortLabel: 'Standaard sortering',
         sortOptions: {
             standard: 'Standaard',
             date_new_old: 'Nieuw eerst',
@@ -1173,7 +1136,6 @@ function getPanelLocaleText() {
         termsTitleSectionLabel: 'In titels',
         termsDescriptionSectionLabel: 'In beschrijvingen',
         termsEmpty: 'Geen termen toegevoegd',
-        hiddenButton: 'Verborgen',
         unhideButton: 'Opheffen',
         termInputPlaceholder: 'Voer een term in',
         termInputHelp: 'Advertenties worden verborgen als deze term in de titel voorkomt.',
@@ -1254,11 +1216,11 @@ function getPanelLocaleText() {
         alertsPromoTagline: 'Als eerste bij een nieuwe advertentie',
         // One word throughout the feature: a "zoekopdracht" is the saved search
         // you switch on, a "melding" is only the message it sends.
-        alertsPromoNoAlerts: 'Nog geen zoekopdracht ingesteld',
-        alertsPromoActiveCount: n => `${n} actieve zoekopdracht${n === 1 ? '' : 'en'}`,
+        alertsPromoNoAlerts: 'Nog niets ingesteld',
+        alertsPromoActiveCount: n => `${n} actief`,
         // Bare number: at 280px the panel has no room for a worded pill without
         // truncating the title. The aria-label carries the meaning.
-        alertsPromoNewMatches: n => String(n),
+        alertsPromoNewMatches: n => `${n} nieuw`,
         alertsPromoAriaLabel: 'Zoekopdrachten openen',
         alertsPromoAriaLabelWithNew: n => `Zoekopdrachten openen, ${n} nieuwe advertentie${n === 1 ? '' : 's'} gevonden`
     };
