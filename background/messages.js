@@ -75,17 +75,22 @@ function isBillingPageUrl(raw) {
  * asked for only when someone opens the feature, instead of putting every
  * installer through a data prompt for something most never use.
  *
- * The manifest is the one list of what we ask for. Chrome has no such system,
+ * What the manifest does not name is not asked for. Chrome has no such system,
  * and neither does a Firefox with the feature switched off: getAll() then has
  * no data_collection key at all, and there is nothing to ask.
+ *
+ * Only these types are needed here. A type added to the manifest for something
+ * else must not lock people out of zoekopdrachten until they agree to that too.
  */
-function getOptionalDataCollection() {
+const ALERTS_DATA_TYPES = ['personallyIdentifyingInfo', 'searchTerms'];
+
+function getAlertsDataCollection() {
     const gecko = browserAPI.runtime.getManifest().browser_specific_settings?.gecko;
-    return gecko?.data_collection_permissions?.optional || [];
+    return (gecko?.data_collection_permissions?.optional || []).filter(type => ALERTS_DATA_TYPES.includes(type));
 }
 
 async function hasAlertsDataConsent() {
-    const wanted = getOptionalDataCollection();
+    const wanted = getAlertsDataCollection();
     if (!wanted.length || !browserAPI.permissions?.getAll) return true;
     try {
         const { data_collection: granted } = await browserAPI.permissions.getAll();
