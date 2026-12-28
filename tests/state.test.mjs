@@ -104,6 +104,7 @@ test('a trial needs e-mail or Telegram, and turns e-mail on where neither is', a
     assert.equal(action({}), 'trial-email');
     assert.equal(action({ emailAlerts: true }), 'trial');
     assert.equal(action({ telegramLinked: true }), 'trial');
+    assert.equal(action({ telegramLinked: true, telegramAlerts: false }), 'trial-email');
     assert.equal(action({ emailAlerts: true, emailSuppressed: true }), 'trial-link');
     assert.equal(action({ emailAvailable: false }), 'trial-link');
 

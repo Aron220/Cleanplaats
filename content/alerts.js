@@ -304,6 +304,12 @@ var ALERTS_TEXT_NL = {
     channelsTitle: 'Hoe je meldingen ontvangt',
     telegramLinked: 'Gekoppeld',
     telegramNotLinked: 'Nog niet gekoppeld',
+    telegramLinkedOff: 'Nog wel gekoppeld',
+    telegramOnButton: 'Zet Telegram aan',
+    telegramOnToast: 'Je krijgt weer meldingen via Telegram.',
+    telegramOffToast: 'Meldingen via Telegram staan uit.',
+    telegramOffTitle: 'Meldingen via Telegram uitzetten?',
+    telegramOffBody: 'We kunnen je dan niet meer bereiken. Je zoekopdrachten stoppen tot je Telegram of e-mail weer aanzet.',
     telegramLockedHint: 'Koppel eerst Telegram om hier meldingen via Telegram te krijgen. Klik om te koppelen.',
     // Without e-mail or Telegram nothing is pushed to an account: say that
     // plainly instead of letting people wait.
@@ -740,6 +746,12 @@ var ALERTS_TEXT_FR = {
     channelsTitle: 'Comment vous recevez vos notifications',
     telegramLinked: 'Lié',
     telegramNotLinked: 'Pas encore lié',
+    telegramLinkedOff: 'Toujours lié',
+    telegramOnButton: 'Activer Telegram',
+    telegramOnToast: 'Vous recevez de nouveau vos notifications via Telegram.',
+    telegramOffToast: 'Les notifications via Telegram sont coupées.',
+    telegramOffTitle: 'Couper les notifications via Telegram ?',
+    telegramOffBody: 'Nous ne pourrons plus vous joindre. Vos recherches s’arrêtent jusqu’à ce que vous réactiviez Telegram ou l’e-mail.',
     telegramLockedHint: 'Liez d’abord Telegram pour recevoir les notifications par ce canal. Cliquez pour lier.',
     telegramRequiredTitle: 'Vous ne recevez pas encore de notifications',
     telegramRequiredBody: hours => 'Activez l’e-mail ou liez Telegram. Sans l’un des deux, nous vérifions une nouvelle recherche ' +
@@ -2503,6 +2515,11 @@ function alertsTrialAvailable(me) {
     return Boolean(me && me.tier !== 'premium' && me.plans && me.plans.premium && me.plans.premium.trialAvailable);
 }
 
+function alertsTelegramStateText(me) {
+    if (!me.telegramLinked) return ALERTS_TEXT.telegramNotLinked;
+    return alertsTelegramOn(me) ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramLinkedOff;
+}
+
 function renderAlertsAccountView() {
     const me = cleanplaatsAlertsRuntime.me;
     if (!me) {
@@ -2512,7 +2529,7 @@ function renderAlertsAccountView() {
 
     const rows = [
         [ALERTS_TEXT.accountEmailLabel, escapeHtmlText(me.email)],
-        [ALERTS_TEXT.accountTelegramLabel, me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked],
+        [ALERTS_TEXT.accountTelegramLabel, alertsTelegramStateText(me)],
         ...(me.emailAvailable ? [[ALERTS_TEXT.accountEmailAlertsLabel, me.emailAlerts ? ALERTS_TEXT.channelOn : ALERTS_TEXT.channelOff]] : []),
         [ALERTS_TEXT.accountSinceLabel, formatAlertsMemberSince(me.createdAt)]
     ];
@@ -3083,7 +3100,8 @@ function wireAlertsBillingButtons(root, rerender) {
         button.onclick = () => startAlertsTrial(button, true);
     });
     root.querySelectorAll('[data-billing="trial-link"]').forEach(button => {
-        button.onclick = () => renderTelegramConnect(cleanplaatsAlertsRuntime.me);
+        // Linked but switched off: that screen has the switch.
+        button.onclick = openAlertsTelegramView;
     });
 }
 
@@ -3402,9 +3420,14 @@ function alertsUnlinkedGraceHours(me) {
     return Number.isFinite(hours) && hours > 0 ? Math.round(hours) : 24;
 }
 
+/** Linked, and not switched off. A server from before that switch does not say, and there linked is on. */
+function alertsTelegramOn(me) {
+    return Boolean(me && me.telegramLinked && me.telegramAlerts !== false);
+}
+
 /** Does this account hear about a find at all, by e-mail or on Telegram? */
 function alertsReachable(me) {
-    return Boolean(me && (me.telegramLinked || (me.emailAlerts && !me.emailSuppressed)));
+    return Boolean(me && (alertsTelegramOn(me) || (me.emailAlerts && !me.emailSuppressed)));
 }
 
 /** Can e-mail be turned on? Not with a server that has it off, or for a mailbox that bounced. */
@@ -3416,7 +3439,16 @@ function alertsEmailOffered(me) {
 function buildAlertsChannelButtonsHtml(me) {
     const offered = alertsEmailOffered(me);
     return `${offered ? `<button type="button" class="cleanplaats-alerts-primary-btn" data-email-on>${ALERTS_TEXT.emailOnButton}</button>` : ''}
-        <button type="button" class="cleanplaats-alerts-${offered ? 'secondary' : 'primary'}-btn" data-telegram-connect>${ALERTS_TEXT.telegramRequiredButton}</button>`;
+        <button type="button" class="cleanplaats-alerts-${offered ? 'secondary' : 'primary'}-btn" ${me.telegramLinked ? `data-telegram-on>${ALERTS_TEXT.telegramOnButton}` : `data-telegram-connect>${ALERTS_TEXT.telegramRequiredButton}`}</button>`;
+}
+
+/** Turn Telegram on or off for the whole account. The chat stays linked. */
+function setAlertsTelegram(on) {
+    return alertsApiFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ telegramAlerts: on }) }).then(() => {
+        const me = cleanplaatsAlertsRuntime.me;
+        if (me) me.telegramAlerts = on;
+        return me;
+    });
 }
 
 /** Turn finds by e-mail on or off for the whole account. */
@@ -5056,7 +5088,7 @@ function wireAlertsEmailSwitch() {
             });
         };
         // The last channel: without it the searches stop, so say so first.
-        if (next || me.telegramLinked) {
+        if (next || alertsTelegramOn(me)) {
             send();
             return;
         }
@@ -5070,18 +5102,56 @@ function wireAlertsEmailSwitch() {
     };
 }
 
+function wireAlertsTelegramSwitch() {
+    const button = document.getElementById('cleanplaats-alerts-telegram-switch');
+    if (!button) return;
+    button.onclick = () => {
+        const me = cleanplaatsAlertsRuntime.me;
+        const next = !alertsTelegramOn(me);
+        const send = () => {
+            button.disabled = true;
+            setAlertsTelegram(next).then(() => {
+                showBubbleNotification(next ? ALERTS_TEXT.telegramOnToast : ALERTS_TEXT.telegramOffToast);
+                renderAlertsChannelView();
+                document.getElementById('cleanplaats-alerts-telegram-switch')?.focus();
+            }).catch(error => {
+                button.disabled = false;
+                notifyAlertsError(error);
+            });
+        };
+        // Notifications in a browser are switched on from the website, and count as well.
+        if (next || (me.emailAlerts && !me.emailSuppressed) || me.pushDevices) {
+            send();
+            return;
+        }
+        openAlertsConfirm({
+            title: ALERTS_TEXT.telegramOffTitle,
+            body: ALERTS_TEXT.telegramOffBody,
+            confirmLabel: ALERTS_TEXT.emailOffConfirm,
+            danger: false,
+            onConfirm: send
+        });
+    };
+}
+
 function renderAlertsChannelView() {
     const me = cleanplaatsAlertsRuntime.me;
+    const telegramOn = alertsTelegramOn(me);
+    // A server from before the switch has nothing to switch.
+    const telegramSwitch = me.telegramLinked && typeof me.telegramAlerts === 'boolean';
     setAlertsBody(`
         ${alertsViewHeader(ALERTS_TEXT.channelsTitle)}
         <div class="cleanplaats-alerts-channel-list">
-            <div class="cleanplaats-alerts-channel-row">
-                <span class="cleanplaats-alerts-channel-icon ${me.telegramLinked ? 'on' : ''}">${alertIcon('send', 18)}</span>
+            <div class="cleanplaats-alerts-channel-row${telegramSwitch ? ' cleanplaats-alerts-channel-row-tall' : ''}">
+                <span class="cleanplaats-alerts-channel-icon ${telegramOn ? 'on' : ''}">${alertIcon('send', 18)}</span>
                 <span class="cleanplaats-alerts-channel-info">
                     <span class="cleanplaats-alerts-channel-name">${ALERTS_TEXT.channelTelegram}</span>
-                    <span class="cleanplaats-alerts-channel-sub ${me.telegramLinked ? 'cleanplaats-alerts-channel-sub-on' : ''}">${me.telegramLinked ? ALERTS_TEXT.telegramLinked : ALERTS_TEXT.telegramNotLinked}</span>
+                    <span class="cleanplaats-alerts-channel-sub ${telegramOn ? 'cleanplaats-alerts-channel-sub-on' : ''}">${alertsTelegramStateText(me)}</span>
                 </span>
-                <span class="cleanplaats-alerts-channel-actions">
+                ${telegramSwitch ? `<button type="button" class="cleanplaats-alerts-switch ${telegramOn ? 'on' : ''}" id="cleanplaats-alerts-telegram-switch" role="switch" aria-checked="${telegramOn}" aria-label="${ALERTS_TEXT.channelTelegram}">
+                    <span class="cleanplaats-alerts-switch-label">${telegramOn ? ALERTS_TEXT.channelOn : ALERTS_TEXT.channelOff}</span><span class="cleanplaats-alerts-switch-track"></span>
+                </button>` : ''}
+                <span class="cleanplaats-alerts-channel-actions${telegramSwitch ? ' cleanplaats-alerts-channel-actions-below' : ''}">
                     ${me.telegramLinked ? `
                     <button class="cleanplaats-alerts-text-btn" id="cleanplaats-alert-telegram-relink">${ALERTS_TEXT.telegramRelink}</button>
                     <button class="cleanplaats-alerts-text-btn cleanplaats-alerts-text-btn-danger" id="cleanplaats-alert-telegram-unlink">${ALERTS_TEXT.telegramUnlink}</button>` : `
@@ -5090,7 +5160,7 @@ function renderAlertsChannelView() {
             </div>
             ${buildAlertsEmailChannelHtml(me)}
         </div>
-        ${me.telegramLinked ? `<div class="cleanplaats-alerts-test">
+        ${telegramOn ? `<div class="cleanplaats-alerts-test">
             <span class="cleanplaats-alerts-test-copy">${ALERTS_TEXT.telegramTestHint}</span>
             <button type="button" class="cleanplaats-alerts-secondary-btn" id="cleanplaats-alerts-test-btn">${ALERTS_TEXT.telegramTestButton}</button>
         </div>` : ''}
@@ -5098,6 +5168,7 @@ function renderAlertsChannelView() {
 
     wireAlertsBackButton();
     wireAlertsTelegramButtons();
+    wireAlertsTelegramSwitch();
     wireAlertsEmailSwitch();
 }
 
@@ -5208,6 +5279,18 @@ function wireAlertsMainEvents(main, view) {
 
     main.querySelectorAll('[data-telegram-connect]').forEach(button => {
         button.onclick = () => renderTelegramConnect(cleanplaatsAlertsRuntime.me);
+    });
+    main.querySelectorAll('[data-telegram-on]').forEach(button => {
+        button.onclick = () => {
+            button.disabled = true;
+            setAlertsTelegram(true).then(() => {
+                showBubbleNotification(ALERTS_TEXT.telegramOnToast);
+                loadAlertsDashboard();
+            }).catch(error => {
+                button.disabled = false;
+                notifyAlertsError(error);
+            });
+        };
     });
     main.querySelectorAll('[data-email-on]').forEach(button => {
         button.onclick = () => {
@@ -5584,6 +5667,11 @@ function wireAlertsRowControls(main) {
                 method: 'PATCH',
                 body: JSON.stringify({ notifyTelegram: next })
             }).then(response => {
+                // This brought Telegram back for the account, which is more than this row.
+                if (next && !alertsTelegramOn(me)) {
+                    loadAlertsDashboard();
+                    return;
+                }
                 applyAlertRowState(main, alertId, response, { notifyTelegram: next });
             }).catch(error => notifyAlertsError(error));
 

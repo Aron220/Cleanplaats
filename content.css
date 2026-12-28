@@ -6082,6 +6082,15 @@
     gap: 4px;
   }
 
+  /* Next to a switch there is no room for them, so they go below the name. */
+  .cleanplaats-alerts-channel-row-tall { flex-wrap: wrap; }
+  .cleanplaats-alerts-channel-actions-below {
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+    padding-left: 40px;
+  }
+
   .cleanplaats-alerts-channel-sub-wrap {
     white-space: normal;
   }
