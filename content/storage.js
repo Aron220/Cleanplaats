@@ -325,6 +325,7 @@ function saveSettings() {
                     reject(browserAPI.runtime.lastError);
                     return;
                 }
+                scheduleAlertFiltersSync();
                 resolve();
             });
         } catch (error) {

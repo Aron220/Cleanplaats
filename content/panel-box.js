@@ -33,6 +33,7 @@ var ALERTS_ICONS = {
     user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    out: '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
     plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
     archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
@@ -379,7 +380,6 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     }
 
     CLEANPLAATS.panelState.isCollapsed = targetCollapsed;
-    if (!targetCollapsed && document.querySelector('.cleanplaats-alerts-promo-compact')) maybeInviteToAlertsEmail();
     panel.classList.toggle('collapsed', targetCollapsed);
 
     if (!targetCollapsed) {

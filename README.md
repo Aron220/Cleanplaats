@@ -36,6 +36,7 @@ Meer uitleg staat op [cleanplaats.com](https://www.cleanplaats.com/extensie). Da
 **Zoekopdrachten**
 
 - Cleanplaats blijft voor je zoeken als je browser dicht is, en stuurt je per e-mail of via Telegram een bericht zodra er iets nieuws verschijnt
+- Vanuit je zoekresultaten zet je een zoekopdracht klaar op [cleanplaats.com](https://www.cleanplaats.com), waar je ook alles beheert
 - Je filters en geblokkeerde verkopers tellen gewoon mee, ook "Direct kopen", categorie, prijs en afstand
 
 **Veiliger handelen**
@@ -131,7 +132,7 @@ package.py          Bouwt de zip voor de winkels
 | `content/blacklist.js` | Blacklist-termen, verborgen verkopers en verborgen advertenties |
 | `content/bid-listings.js` | Zoekt uit op welke advertenties al geboden is |
 | `content/feed-sellers.js` | Herkent geblokkeerde verkopers in de homepage-feed |
-| `content/alerts.js` | Het scherm voor zoekopdrachten |
+| `content/alerts.js` | De weg naar je zoekopdrachten op de website, en het inloggen |
 | `content/add-ons.js` | Vaste momenten waarop losse onderdelen kunnen meedoen |
 | `content/seller-verification.js` | De verkoper-check op advertentiepagina's |
 | `content/search-bridge.js` | Leest de zoekdata van de pagina zelf mee |

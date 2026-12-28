@@ -2,210 +2,130 @@
  * Content-script control panel rendering and UI event handling.
  */
 
-// Zoekopdrachten (search alerts). Kill switch for the whole feature: flipping
-// this to false hides the entry point, though content/alerts.js also has to be
-// listed in manifest.json for the modal to exist at all.
-const CLEANPLAATS_ALERTS_FEATURE_ENABLED = true;
+/* ===== Zoekopdrachten: the way to the website ===== */
 
-function isAlertsEntryPointVisible() {
-    // Which sites the feature runs on is decided in content/alerts.js, next to
-    // the copy that has to exist for each of them. Guarded because that file
-    // being absent from the manifest is the other half of the kill switch
-    // above, and a missing helper should hide the entry point, not throw.
-    return CLEANPLAATS_ALERTS_FEATURE_ENABLED
-        && typeof isAlertsSiteSupported === 'function'
-        && isAlertsSiteSupported();
-}
-
-/**
- * Subtitle and unread pill for the compact card. Falls back to the pitch until
- * the modal has been opened once, because "0 meldingen" reads as a broken
- * feature rather than an invitation.
- *
- * The pill is returned separately: the panel is 280px wide, and keeping it
- * inside the subtitle wraps the row onto three lines.
- */
+/** What the card says about someone's searches, and how many finds are new. */
 function getAlertsPromoStatus(panelText) {
     const summary = CLEANPLAATS.settings.alertsSummary;
-    if (!summary || typeof summary.totalCount !== 'number') {
-        return { sub: panelText.alertsPromoTagline, count: 0 };
-    }
-    if (summary.totalCount === 0) {
-        return { sub: panelText.alertsPromoNoAlerts, count: 0 };
-    }
-
-    const activeCount = typeof summary.activeCount === 'number' ? summary.activeCount : summary.totalCount;
+    if (typeof summary?.totalCount !== 'number') return { sub: panelText.alertsPromoWebsite, count: 0 };
+    if (summary.totalCount === 0) return { sub: panelText.alertsPromoNoAlerts, count: 0 };
     return {
-        sub: panelText.alertsPromoActiveCount(activeCount),
+        sub: summary.activeCount ? panelText.alertsPromoActiveCount(summary.activeCount) : panelText.alertsPromoStopped,
         count: summary.newMatchCount || 0
     };
 }
 
 function getAlertsPromoHtml(panelText) {
-    if (!isAlertsEntryPointVisible()) return '';
+    if (!isAlertsSiteSupported()) return '';
+    const { sub, count } = getAlertsPromoStatus(panelText);
+    const link = `id="cleanplaats-alerts-promo" href="${CLEANPLAATS_ALERTS_WEBSITE}/dashboard"`;
+    const title = `<span class="cleanplaats-card-title">${panelText.alertsManageButton}${alertIcon('out', 16)}</span>`;
 
-    const title = panelText.alertsManageButton || 'Zoekopdrachten';
-
-    // First encounter: pitch the feature and offer the walkthrough. Everything
-    // after that is a compact card that opens the modal straight away.
-    if (!CLEANPLAATS.settings.alertsIntroDismissed) {
-        return `<div class="cleanplaats-alerts-promo cleanplaats-alerts-promo-intro" id="cleanplaats-alerts-promo">
-            <div class="cleanplaats-card cleanplaats-card-wall" data-scene="rest">
-                <span class="cleanplaats-card-title">${title}</span>
-                <span class="cleanplaats-card-text">${panelText.alertsPromoTagline}</span>
-            </div>
-            <div class="cleanplaats-alerts-promo-pitch">
-                <p class="cleanplaats-alerts-promo-text">${panelText.alertsPromoIntroText}</p>
-                <div class="cleanplaats-alerts-promo-actions">
-                    <button type="button" class="cleanplaats-alerts-promo-start" id="cleanplaats-alerts-promo-start">${panelText.alertsPromoIntroStart}</button>
-                    <button type="button" class="cleanplaats-alerts-promo-later" id="cleanplaats-alerts-promo-later">${panelText.alertsPromoIntroLater}</button>
-                </div>
-            </div>
-        </div>`;
+    if (count > 0) {
+        return `<a class="cleanplaats-card cleanplaats-card-wall" ${link} aria-label="${panelText.alertsPromoAriaLabelWithNew(count)}" data-scene="rest">
+            ${title}
+            <span class="cleanplaats-card-text">${sub}</span>
+            <span class="cleanplaats-alerts-promo-count">${panelText.alertsPromoNewMatches(count)}</span>
+        </a>`;
     }
-
-    const status = getAlertsPromoStatus(panelText);
-    if (status.count > 0) {
-        return `<button type="button" class="cleanplaats-card cleanplaats-card-wall cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabelWithNew(status.count)}" data-scene="rest">
-            <span class="cleanplaats-card-title">${title}</span>
-            <span class="cleanplaats-card-text">${status.sub}</span>
-            <span class="cleanplaats-alerts-promo-count">${panelText.alertsPromoNewMatches(status.count)}</span>
-        </button>`;
-    }
-
-    return `<button type="button" class="cleanplaats-card cleanplaats-alerts-promo-compact" id="cleanplaats-alerts-promo" aria-label="${panelText.alertsPromoAriaLabel}">
+    return `<a class="cleanplaats-card" ${link} aria-label="${panelText.alertsPromoAriaLabel}">
         <img class="cleanplaats-alerts-promo-img" alt="" width="36" height="36">
         <span class="cleanplaats-card-copy">
-            <span class="cleanplaats-card-title">${title}</span>
-            <span class="cleanplaats-card-text">${status.sub}</span>
+            ${title}
+            <span class="cleanplaats-card-text">${sub}</span>
         </span>
-    </button>`;
+    </a>`;
 }
 
 /**
- * DOMPurify strips the chrome-extension:// scheme, so the icon source has to be
- * assigned after the markup is sanitized — same reason as the modal's header.
+ * DOMPurify strips the chrome-extension:// scheme and the target of a link, so
+ * both come after it.
  */
-function applyAlertsPromoIcon(root) {
+function wireAlertsPromo(root) {
     const image = root.querySelector('.cleanplaats-alerts-promo-img');
     if (image) image.src = browserAPI.runtime.getURL('icons/alert-icon.png');
-    runAddOns('decorate', root);
-}
-
-function dismissAlertsPromoIntro() {
-    CLEANPLAATS.settings.alertsIntroDismissed = true;
-    return saveSettings().catch(error => {
-        console.error('Cleanplaats: Failed to store alerts intro state', error);
-    });
-}
-
-var ALERTS_EMAIL_INVITE_MAX = 2;
-var ALERTS_EMAIL_INVITE_EVERY_MS = 24 * 60 * 60 * 1000;
-var alertsEmailInviteChecked = false;
-
-function storeAlertsEmailInvite(change) {
-    CLEANPLAATS.settings.alertsEmailInvite = { ...CLEANPLAATS.settings.alertsEmailInvite, ...change };
-    return saveSettings().catch(error => {
-        console.error('Cleanplaats: Failed to store the e-mail invitation', error);
-    });
-}
-
-/**
- * Someone with an account but neither Telegram nor e-mail hears nothing from
- * their searches. They are told that e-mail exists, twice at most and never on
- * the same day, and only in an open panel, where it is actually seen. Anyone
- * who never logged in costs no request: without a summary there is no account.
- */
-function maybeInviteToAlertsEmail() {
-    const invite = CLEANPLAATS.settings.alertsEmailInvite || { shown: 0, askedAt: 0 };
-    if (alertsEmailInviteChecked || !CLEANPLAATS.settings.alertsSummary || CLEANPLAATS.panelState?.isCollapsed
-        || invite.shown >= ALERTS_EMAIL_INVITE_MAX || Date.now() - invite.askedAt < ALERTS_EMAIL_INVITE_EVERY_MS) return;
-    alertsEmailInviteChecked = true;
-
-    fetchAlertsEmailInvitee().then(invitee => {
-        const card = invitee && !invitee.done && showAlertsEmailInvite(invitee.email);
-        return storeAlertsEmailInvite({
-            askedAt: Date.now(),
-            shown: invitee?.done ? ALERTS_EMAIL_INVITE_MAX : invite.shown + (card ? 1 : 0)
-        });
-    }).catch(() => {
-        // No consent, no connection, or a session that ended: nothing to say.
-    });
-}
-
-function showAlertsEmailInvite(email) {
-    const promo = document.getElementById('cleanplaats-alerts-promo');
-    if (!promo) return false;
-    const panelText = getPanelLocaleText();
-    const invite = document.createElement('div');
-    invite.id = 'cleanplaats-alerts-email-invite';
-    invite.className = 'cleanplaats-alerts-promo-pitch cleanplaats-alerts-promo-invite';
-    invite.innerHTML = DOMPurify.sanitize(`
-        <p class="cleanplaats-alerts-promo-text">${panelText.alertsEmailInviteText}</p>
-        <div class="cleanplaats-alerts-promo-actions">
-            <button type="button" class="cleanplaats-alerts-promo-start">${panelText.alertsEmailInviteOn}</button>
-            <button type="button" class="cleanplaats-alerts-promo-later">${panelText.alertsPromoIntroLater}</button>
-        </div>`);
-    promo.after(invite);
-
-    const on = invite.querySelector('.cleanplaats-alerts-promo-start');
-    on.addEventListener('click', () => {
-        on.disabled = true;
-        setAlertsEmail(true).then(() => {
-            showBubbleNotification(ALERTS_TEXT.emailOnToast(email));
-            invite.remove();
-            return storeAlertsEmailInvite({ shown: ALERTS_EMAIL_INVITE_MAX });
-        }).catch(error => {
-            on.disabled = false;
-            notifyAlertsError(error);
-        });
-    });
-    invite.querySelector('.cleanplaats-alerts-promo-later').addEventListener('click', () => invite.remove());
-    return true;
-}
-
-function wireAlertsPromoEvents() {
-    const promo = document.getElementById('cleanplaats-alerts-promo');
-    if (!promo) return;
-
-    // The compact card is itself the button; the intro card carries two.
-    if (promo.classList.contains('cleanplaats-alerts-promo-compact')) {
-        promo.addEventListener('click', (event) => {
-            event.preventDefault();
-            showAlertsModal();
-        });
-        maybeInviteToAlertsEmail();
-        return;
+    const promo = root.querySelector('#cleanplaats-alerts-promo');
+    if (promo) {
+        Object.assign(promo, { target: '_blank', rel: 'noopener' });
+        promo.addEventListener('click', markAlertsSeen);
     }
-
-    document.getElementById('cleanplaats-alerts-promo-start')?.addEventListener('click', () => {
-        dismissAlertsPromoIntro().then(() => {
-            refreshAlertsPromo();
-            showAlertsModal({ walkthrough: true });
-        });
-    });
-
-    document.getElementById('cleanplaats-alerts-promo-later')?.addEventListener('click', () => {
-        dismissAlertsPromoIntro().then(() => refreshAlertsPromo());
-    });
+    runAddOns('decorate', root);
 }
 
 function refreshAlertsPromo() {
     const panel = document.getElementById('cleanplaats-panel');
-    if (!panel) return;
-    const existing = panel.querySelector('#cleanplaats-alerts-promo');
+    const existing = panel?.querySelector('#cleanplaats-alerts-promo');
     if (!existing) return;
-
     const container = document.createElement('div');
     container.innerHTML = DOMPurify.sanitize(getAlertsPromoHtml(getPanelLocaleText()));
-    const replacement = container.firstElementChild;
-    if (!replacement) {
-        existing.remove();
+    // The same card again: then whoever is on it with the keyboard stays there.
+    if (existing.getAttribute('aria-label') === container.firstElementChild.getAttribute('aria-label')
+        && existing.textContent === container.firstElementChild.textContent) return;
+    existing.replaceWith(container.firstElementChild);
+    wireAlertsPromo(panel);
+}
+
+/** The search on this page, with the button that takes it to the website. Drawn again when the address changes. */
+function refreshAlertsWatch() {
+    const card = document.getElementById('cleanplaats-alerts-watch');
+    if (!card || cleanplaatsAlertsRuntime.watchedHref === location.href) return;
+    cleanplaatsAlertsRuntime.watchedHref = location.href;
+
+    const watch = getAlertWatch();
+    card.hidden = !watch;
+    if (!watch) return;
+    card.querySelector('.cleanplaats-card-title').textContent = watch.name;
+    card.querySelector('.cleanplaats-card-text').textContent = watch.about;
+    const link = card.querySelector('a');
+    link.href = getAlertWebsiteLink(watch.searchParams);
+    link.setAttribute('aria-label', ALERTS_TEXT.watchLabel(watch.name));
+}
+
+function getAlertsWatchHtml() {
+    if (!isAlertsSiteSupported()) return '';
+    return `<div class="cleanplaats-alerts-watch" id="cleanplaats-alerts-watch" hidden>
+        <span class="cleanplaats-card-title"></span>
+        <span class="cleanplaats-card-text"></span>
+        <a class="cleanplaats-alerts-watch-button">${ALERTS_TEXT.watch}${alertIcon('out', 16)}</a>
+    </div>`;
+}
+
+function wireAlertsWatch(root) {
+    const link = root.querySelector('.cleanplaats-alerts-watch-button');
+    if (!link) return;
+    Object.assign(link, { target: '_blank', rel: 'noopener' });
+    // The filters may have been changed since it was drawn.
+    link.addEventListener('click', () => {
+        const watch = getAlertWatch();
+        if (watch) link.href = getAlertWebsiteLink(watch.searchParams);
+    });
+    cleanplaatsAlertsRuntime.watchedHref = '';
+    refreshAlertsWatch();
+}
+
+/** Under the lists of what someone hides: whether that counts for their messages too. */
+function refreshAlertsAccountLine() {
+    const line = document.getElementById('cleanplaats-alerts-account');
+    if (!line) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    if (cleanplaatsAlertsRuntime.token) {
+        // Who it is comes with the first answer of the server.
+        if (!cleanplaatsAlertsRuntime.email) return line.replaceChildren();
+        button.textContent = ALERTS_TEXT.logout;
+        button.addEventListener('click', logOutOfAlerts);
+        line.replaceChildren(ALERTS_TEXT.loggedIn(cleanplaatsAlertsRuntime.email), ' ', button);
         return;
     }
-    existing.replaceWith(replacement);
-    applyAlertsPromoIcon(panel);
-    wireAlertsPromoEvents();
+    const [login, why] = ALERTS_TEXT.loginLine;
+    button.textContent = login;
+    button.addEventListener('click', showAlertsModal);
+    line.replaceChildren(button, why);
+}
+
+function refreshAlertsPanel() {
+    refreshAlertsPromo();
+    refreshAlertsAccountLine();
 }
 
 function shouldShowDonationNudge() {
@@ -304,6 +224,7 @@ function createControlPanel() {
         <div class="cleanplaats-content">
             <div class="cleanplaats-panel-views" id="cleanplaats-panel-views">
             <div class="cleanplaats-panel-view" id="cleanplaats-view-filters">
+                ${getAlertsWatchHtml()}
                 ${getAlertsPromoHtml(panelText)}
                 ${runAddOns('panelCards', panelText).join('')}
                 <div class="cleanplaats-options">
@@ -390,6 +311,7 @@ function createControlPanel() {
                     <button id="cleanplaats-manage-blocked-listings" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('tag', 17)}</span><span class="cleanplaats-row-label">${panelText.manageBlockedListings}</span></button>
                     <button id="cleanplaats-manage-categories" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('grid', 17)}</span><span class="cleanplaats-row-label">${panelText.manageCategories}</span></button>
                 </div>
+                ${isAlertsSiteSupported() ? '<p class="cleanplaats-alerts-account" id="cleanplaats-alerts-account"></p>' : ''}
                 ${getDonationSectionHtml(panelText)}
             ${panelContactHtml(panelText)}
             </div>
@@ -490,8 +412,8 @@ function createControlPanel() {
 
     wireSettingsTransferEvents();
 
-    applyAlertsPromoIcon(panel);
-    wireAlertsPromoEvents();
+    wireAlertsPromo(panel);
+    wireAlertsWatch(panel);
     wireDonationNudgeEvents();
 
     setupGlobalTooltip();

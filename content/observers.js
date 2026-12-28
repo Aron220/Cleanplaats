@@ -9,6 +9,7 @@ function performCleanupAndCheckForEmptyPage() {
         notificationVisible = false;
     }
 
+    refreshAlertsWatch();
     clearBubbleNotification();
     scheduleSellerAgeWarningCheck({ resetState: true });
     scheduleSellerVerificationCheck({ resetState: true });

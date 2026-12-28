@@ -9,8 +9,7 @@
 #cleanplaats-panel,
 #cleanplaats-onboarding,
 #cleanplaats-update-popup,
-.cleanplaats-alerts-overlay,
-.cleanplaats-alerts-walk-bubble {
+.cleanplaats-alerts-overlay {
     --cpp-ink: #33231f;
     --cpp-soft: #6b5349;
     --cpp-paper: #fffaf5;
@@ -31,7 +30,7 @@
 }
 
 #cleanplaats-panel.cleanplaats-dark-mode,
-html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, .cleanplaats-alerts-overlay, .cleanplaats-alerts-walk-bubble) {
+html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, .cleanplaats-alerts-overlay) {
     --cpp-ink: #fdf0e4;
     --cpp-soft: #d9bfac;
     --cpp-paper: #2f2122;
@@ -265,12 +264,27 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
 #cleanplaats-panel .cleanplaats-alerts-promo-img {
     display: block;
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
 }
 
-#cleanplaats-panel .cleanplaats-panel-views button.cleanplaats-card:hover {
+/* "Mijn zoekopdrachten" and its arrow just fit on one line. */
+#cleanplaats-panel .cleanplaats-panel-views a.cleanplaats-card {
+    gap: 9px;
+}
+
+#cleanplaats-panel a.cleanplaats-card .cleanplaats-card-title {
+    gap: 2px;
+    white-space: nowrap;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views a.cleanplaats-card {
+    color: var(--cpp-ink);
+    text-decoration: none;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views :is(a, button).cleanplaats-card:hover {
     border-color: var(--cpp-edge);
 }
 
@@ -303,68 +317,42 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     font-weight: 600;
 }
 
-#cleanplaats-panel .cleanplaats-alerts-promo-pitch {
+/* The search on this page, on its way to the website. */
+#cleanplaats-panel .cleanplaats-alerts-watch {
+    margin-bottom: 8px;
     padding: 12px 14px 14px;
     border: 1px solid var(--cpp-line);
     border-radius: 12px;
     background: var(--cpp-card);
+    overflow-wrap: anywhere;
 }
 
-#cleanplaats-panel .cleanplaats-alerts-promo-intro .cleanplaats-card {
-    border-radius: 12px 12px 0 0;
+#cleanplaats-panel .cleanplaats-alerts-watch[hidden] {
+    display: none;
 }
 
-#cleanplaats-panel .cleanplaats-alerts-promo-intro .cleanplaats-alerts-promo-pitch {
-    border-top: 0;
-    border-radius: 0 0 12px 12px;
-}
-
-#cleanplaats-panel .cleanplaats-alerts-promo-invite {
-    margin-top: 8px;
-}
-
-#cleanplaats-panel .cleanplaats-alerts-promo-text {
-    margin: 0 0 12px;
-}
-
-#cleanplaats-panel .cleanplaats-alerts-promo-actions {
+#cleanplaats-panel .cleanplaats-alerts-watch-button {
     display: flex;
     align-items: center;
-    gap: 4px;
-}
-
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start {
-    min-height: 40px;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-top: 12px;
     padding: 8px 14px;
     border-radius: 10px;
     background: #f0913f;
     color: #33231f;
     font-weight: 600;
+    text-decoration: none;
 }
 
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:hover {
+#cleanplaats-panel .cleanplaats-alerts-watch-button:hover {
     background: #e6842f;
 }
 
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:focus-visible {
+#cleanplaats-panel a:is(.cleanplaats-card, .cleanplaats-alerts-watch-button):focus-visible {
     outline: 2px solid var(--cpp-ink);
     outline-offset: 2px;
-}
-
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-start:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-later {
-    min-height: 40px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    font-weight: 600;
-}
-
-#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-promo-later:hover {
-    background: var(--cpp-mist);
 }
 
 /* ===== Switches and lists ===== */
@@ -599,6 +587,25 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
 
 #cleanplaats-panel .cleanplaats-stat-label {
     color: var(--cpp-soft);
+}
+
+#cleanplaats-panel .cleanplaats-alerts-account {
+    margin: 0;
+    padding: 12px 0 0;
+    color: var(--cpp-soft);
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-account button {
+    margin: -8px 0;
+    padding: 8px 0;
+    color: var(--cpp-ink);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 /* ===== Foot ===== */
