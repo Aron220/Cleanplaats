@@ -118,6 +118,7 @@ function initCleanplaats() {
                     listenForPageSearchResults();
                     watchZeroRangeFilters();
                     applySettings();
+                    runAddOns('start');
                     scheduleSellerAgeWarningCheck({ resetState: true });
                     scheduleSellerVerificationCheck({ resetState: true });
                     showOnboarding(currentVersion);

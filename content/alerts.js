@@ -117,6 +117,9 @@ var cleanplaatsAlertsRuntime = {
     // whole (after a create, after a row PATCH) and a half-filled form must
     // survive that. Cleared on close and after a successful create.
     createDraft: null,
+    // A search to fill the create box with instead of the page's own.
+    // Cleared on close.
+    createFrom: null,
     // The ad-type filters picked in the create box; see getAlertCreateFilters().
     createFilters: null,
     createFacets: null,
@@ -377,7 +380,7 @@ var ALERTS_TEXT_NL = {
     filterCountActive: n => `${n} actief`,
     filterCountHidden: n => `${n} verborgen`,
     filterNoneActive: 'Alles tonen',
-    filterAlwaysExcluded: 'Top- en bedrijfsadvertenties krijg je nooit als melding.',
+    filterAlwaysExcluded: 'Betaalde topadvertenties sturen we nooit.',
     filterGlobalListsTitle: 'Geblokkeerde verkopers & woorden',
     filterGlobalListsHint: 'Deze gelden voor al je zoekopdrachten. Beheren doe je in het Cleanplaats-paneel.',
     filterListSellers: n => `${n} verkoper${n !== 1 ? 's' : ''}`,
@@ -801,7 +804,7 @@ var ALERTS_TEXT_FR = {
     filterCountActive: n => `${n} actif${n === 1 ? '' : 's'}`,
     filterCountHidden: n => `${n} masqué${n === 1 ? '' : 's'}`,
     filterNoneActive: 'Tout afficher',
-    filterAlwaysExcluded: 'Les pubs au top et les annonces professionnelles ne font jamais l’objet d’une notification.',
+    filterAlwaysExcluded: 'Nous n’envoyons jamais les pubs au top payantes.',
     filterGlobalListsTitle: 'Vendeurs et termes bloqués',
     filterGlobalListsHint: 'Ils valent pour toutes vos recherches. Vous les gérez dans le panneau Cleanplaats.',
     filterListSellers: n => `${n} vendeur${n !== 1 ? 's' : ''}`,
@@ -1042,44 +1045,6 @@ function parseAlertFilters(alert) {
 
 function countActiveAlertFilters(filters) {
     return ALERT_FILTER_DEFS.reduce((n, def) => n + (filters[def.key] ? 1 : 0), 0);
-}
-
-/**
- * Crisp inline SVG icons (stroke = currentColor, so they follow text color
- * and dark mode for free). Emoji rendered tiny/blurry and ignored theming.
- */
-var ALERTS_ICONS = {
-    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
-    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
-    send: '<path d="m22 2-11 11"/><path d="m22 2-7 20-4-9-9-4 20-7z"/>',
-    trash: '<path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-    key: '<path d="m21 2-2 2"/><path d="m15.5 7.5 3 3L22 7l-3-3-3.5 3.5z"/><path d="M11.39 11.61a5.5 5.5 0 1 0 1 1z"/><path d="m11.39 11.61 4.11-4.11"/>',
-    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
-    filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
-    pencil: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
-    chevron: '<path d="m6 9 6 6 6-6"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    arrowLeft: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
-    refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
-    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-    zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-    plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
-    archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
-    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
-    // The rows in the panel that lead to a list or a view, see content/ui.js.
-    type: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
-    tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
-    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-    sliders: '<path d="M4 6h8"/><path d="M18 6h2"/><circle cx="15" cy="6" r="2.5"/><path d="M4 18h2"/><path d="M12 18h8"/><circle cx="9" cy="18" r="2.5"/>'
-};
-
-function alertIcon(name, size) {
-    const s = size || 16;
-    return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ALERTS_ICONS[name] || ''}</svg>`;
 }
 
 function formatAlertRelativeTime(timestamp) {
@@ -1501,6 +1466,7 @@ function storeAlertsToken(token) {
         if (token) {
             browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_TOKEN_KEY]: token }, resolve);
         } else {
+            runAddOns('account', null);
             browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_TOKEN_KEY, resolve);
         }
     });
@@ -1612,6 +1578,7 @@ function alertsErrorText(error, fallback = ALERTS_TEXT.errorToast) {
  */
 function getAlertSearchContext() {
     if (!isAlertsSiteSupported()) return null;
+    if (cleanplaatsAlertsRuntime.createFrom) return cleanplaatsAlertsRuntime.createFrom;
 
     const href = window.location.href;
     if (!href.includes('/q/') && !href.includes('/l/')) return null;
@@ -1812,6 +1779,7 @@ function hideAlertsModal() {
     cleanplaatsAlertsRuntime.openAlertMatchesId = null;
     cleanplaatsAlertsRuntime.editingAlert = null;
     cleanplaatsAlertsRuntime.createOpen = false;
+    cleanplaatsAlertsRuntime.createFrom = null;
     // A half-filled create box is about the page it was opened on. Next time
     // that could be a different search entirely, so it starts over.
     resetAlertCreateDraft();
@@ -3333,6 +3301,7 @@ function loadAlertsDashboard() {
         alertsApiFetch('/api/matches')
     ]).then(([me, alertsData, matchesData]) => {
         cleanplaatsAlertsRuntime.me = me;
+        runAddOns('account', me);
         // Only the first load of this panel session decides the cut-off; every
         // refresh after that keeps it, so pressing refresh never clears badges
         // the user hasn't actually looked at yet.

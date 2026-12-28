@@ -61,6 +61,8 @@
         "js": [
           "purify.min.js",
           "content/shared.js",
+          "content/add-ons.js",
+          "content/panel-box.js",
           "content/theme.js",
           "content/storage.js",
           "content/notifications.js",
@@ -79,7 +81,7 @@
           "content/init.js",
           "content.js"
         ],
-        "css": ["content.css"],
+        "css": ["content.css", "content/panel.css"],
         "run_at": "document_end"
       }
     ],
@@ -90,7 +92,7 @@
     },
     "web_accessible_resources": [
       {
-        "resources": ["icons/*", "dark-mode.css"],
+        "resources": ["icons/*", "fonts/*", "dark-mode.css"],
         "matches": ["*://*.marktplaats.nl/*", "*://*.2dehands.be/*", "*://*.2ememain.be/*"]
       }
     ],
