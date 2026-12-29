@@ -33,29 +33,72 @@ test('opening another site does not bring back its old dark mode', async () => {
     assert.equal(content.CLEANPLAATS.settings.darkMode, true);
 });
 
+// The search API as measured in December 2026: newest first, and at most 30
+// private ads in one answer whatever limit asks for.
+function sellerSearch(sizes, resultsPerPage) {
+    const content = load(['content/shared.js', 'content/feed-sellers.js']);
+    content.CLEANPLAATS.settings.resultsPerPage = resultsPerPage;
+    const search = { content, sellerAds: content.CLEANPLAATS.runtime.sellerAds, requests: 0, fail: () => false };
+    content.fetch = async url => {
+        search.requests++;
+        const params = new URL(url, 'https://www.marktplaats.nl').searchParams;
+        // The background's rule rewrites the limit of every search request that does not end in the marker.
+        const limit = resultsPerPage === 30 || url.endsWith('&part=1') ? Number(params.get('limit')) : resultsPerPage;
+        const offset = Math.floor(Number(params.get('offset')) / limit) * limit;
+        if (search.fail(offset)) return { ok: false, status: 500 };
+        const all = params.getAll('sellerIds[]').flatMap(id => Array.from({ length: sizes[id] }, (_, i) => ({
+            age: i / sizes[id], itemId: 'm' + (Number(id) * 100000 + i), sellerInformation: { sellerId: Number(id), sellerName: 'Shop' }
+        }))).sort((a, b) => a.age - b.age);
+        const listings = all.slice(offset, offset + Math.min(limit, 30));
+        return { ok: true, status: 200, json: async () => ({ listings, totalResultCount: all.length }) };
+    };
+    search.known = id => Object.values(search.sellerAds.ads).filter(ad => ad[0] === id).length;
+    return search;
+}
+
 for (const resultsPerPage of [30, 50, 100]) {
     test('all ads of a blocked seller are found at ' + resultsPerPage + ' results per page', async () => {
-        const content = load(['content/shared.js', 'content/feed-sellers.js']);
-        content.CLEANPLAATS.settings.resultsPerPage = resultsPerPage;
-        const total = 230;
-        content.fetch = async url => {
-            const params = new URL(url, 'https://www.marktplaats.nl').searchParams;
-            // The background's rule rewrites the limit of every search request, ours included.
-            const limit = resultsPerPage === 30 ? Number(params.get('limit')) : resultsPerPage;
-            const offset = Math.floor(Number(params.get('offset')) / limit) * limit;
-            const listings = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
-                itemId: 'm' + (offset + i + 1), sellerInformation: { sellerId: 5, sellerName: 'Shop' }
-            }));
-            return { ok: true, status: 200, json: async () => ({ listings, totalResultCount: total }) };
-        };
-
-        const { sellerAds } = content.CLEANPLAATS.runtime;
-        await content.fetchSellerAds(['5'], true);
-        for (let i = 0; i < 20 && sellerAds.chains['5'] && !sellerAds.chains['5'].done; i++) await content.fetchDeeperSellerAds('5');
-
-        assert.equal(Object.keys(sellerAds.ads).length, total);
+        for (const total of [20, 30, 31, 100, 120, 121, 230]) {
+            const search = sellerSearch({ 5: total }, resultsPerPage);
+            const { content, sellerAds } = search;
+            await content.fetchSellerAds(['5'], true);
+            assert.equal(search.known('5'), Math.min(total, 120));
+            assert.equal(search.requests, Math.ceil(Math.min(total, 120) / 30));
+            for (let i = 0; i < 20 && sellerAds.chains['5'] && !sellerAds.chains['5'].done; i++) await content.fetchDeeperSellerAds('5');
+            assert.equal(search.known('5'), total);
+        }
     });
 }
+
+test('a quick look is one request and forgets nothing', async () => {
+    const search = sellerSearch({ 5: 100, 6: 400 }, 100);
+    for (const id of ['5', '6']) {
+        await search.content.fetchSellerAds([id], true);
+        const chain = plain(search.sellerAds.chains[id] ?? null);
+        search.requests = 0;
+        await search.content.fetchSellerAds([id], false);
+        assert.equal(search.requests, 1);
+        assert.equal(search.known(id), Math.min(search.sellerAds.sizes[id], 120));
+        assert.deepEqual(plain(search.sellerAds.chains[id] ?? null), chain);
+    }
+});
+
+test('a page of which one request fails changes nothing', async () => {
+    const search = sellerSearch({ 5: 100 }, 100);
+    await search.content.fetchSellerAds(['5'], true);
+    search.fail = offset => offset === 60;
+    await assert.rejects(search.content.fetchSellerAds(['5'], true));
+    assert.equal(search.known('5'), 100);
+});
+
+test('blocked sellers looked up together are all found', async () => {
+    const sizes = { 5: 100, 6: 40, 7: 3, 8: 300, 9: 25, 10: 167, 11: 240, 12: 158, 13: 120, 14: 136, 15: 77 };
+    const search = sellerSearch(sizes, 50);
+    search.content.getBlockedSellerIds = () => Object.keys(sizes);
+    search.content.scheduleCleanup = search.content.persistSellerAds = () => {};
+    await search.content.runFullChecks();
+    for (const id of Object.keys(sizes)) assert.equal(search.known(id), Math.min(sizes[id], 120), id);
+});
 
 /** A search page as the site makes it, with the given search in it. */
 function searchPage(path, query, searchRequest = {}) {
