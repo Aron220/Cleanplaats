@@ -1192,47 +1192,58 @@ async function searchMatchesCurrentPage(currentOffset, pageSize) {
 
         // Paid placements rotate between requests, so require a solid majority
         // rather than an exact match.
+        // At 50 or 100 per page this answer is short of private ads that
+        // search-bridge.js did put on the page, so the shorter list counts.
         const overlap = pageIds.filter(id => apiIds.includes(id)).length;
-        return overlap >= pageIds.length / 2;
+        return overlap > 0 && overlap >= Math.min(pageIds.length, apiIds.length) / 2;
     } catch (error) {
         return false;
     }
 }
 
+// The start of the first page with something visible left. Looks 30 ads at a
+// time whatever the page size: a bigger request leaves private ads out (see
+// fillShortPage() in search-bridge.js), and would call a page empty that is not.
 async function findFirstNonEmptyOffset(startOffset, pageSize) {
-    const MAX_PAGES = 100;
+    const MAX_REQUESTS = 100;
     const BATCH = 5;
+    const step = MARKTPLAATS_PAGE_SIZE;
+    const firstOffset = Math.floor(startOffset / step) * step;
 
-    for (let scanned = 0; scanned < MAX_PAGES; scanned += BATCH) {
-        // Match the page boundaries used by alignSearchOffset in search-bridge.
-        const offsets = Array.from({ length: BATCH }, (_, i) => startOffset + (scanned + i) * pageSize);
+    for (let scanned = 0; scanned < MAX_REQUESTS; scanned += BATCH) {
+        const offsets = Array.from({ length: BATCH }, (_, i) => firstOffset + (scanned + i) * step);
 
         const results = await Promise.all(offsets.map(async offset => {
-            const apiUrl = buildSearchApiUrl(offset, pageSize);
-            if (!apiUrl) return { offset, exhausted: true };
+            const apiUrl = buildSearchApiUrl(offset, step);
+            if (!apiUrl) return { exhausted: true };
             try {
-                const resp = await fetch(apiUrl);
-                if (!resp.ok) return { offset, exhausted: false };
+                // The marker keeps the background's limit rule off this request.
+                const resp = await fetch(`${apiUrl}&part=1`);
+                if (!resp.ok) return { exhausted: false };
                 const data = await resp.json();
                 // topBlock listings render above the result list, so they count
                 // towards a page having something visible left.
-                const listings = [...(data.topBlock || []), ...(data.listings || [])];
-                if (!listings.length) return { offset, exhausted: true };
-                const topAdIds = new Set(listings
+                const topBlock = data.topBlock || [];
+                const listings = data.listings || [];
+                if (!topBlock.length && !listings.length) return { exhausted: true };
+                const topAdIds = new Set([...topBlock, ...listings]
                     .filter(l => l.priorityProduct === 'TOPADVERTENTIE')
                     .map(l => (l.itemId || '').toLowerCase()));
-                const hasVisible = listings.some(l => !isApiListingBlocked(l, topAdIds));
-                return { offset, exhausted: false, hasVisible };
+                const isVisible = l => !isApiListingBlocked(l, topAdIds);
+                if (topBlock.some(isVisible)) return { position: Math.max(offset, startOffset) };
+                // The first request can begin on the page the user is leaving.
+                const index = listings.findIndex((l, i) => offset + i >= startOffset && isVisible(l));
+                return { exhausted: false, position: index < 0 ? undefined : offset + index };
             } catch (e) {
-                return { offset, exhausted: false };
+                return { exhausted: false };
             }
         }));
 
-        const found = results.find(r => r.hasVisible);
-        if (found) return found.offset;
+        const found = results.find(r => r.position !== undefined);
+        if (found) return Math.floor(found.position / pageSize) * pageSize;
 
         // Every remaining offset is past the end of the result set; scanning
-        // another 95 pages of nothing only makes the user wait.
+        // another 95 requests of nothing only makes the user wait.
         if (results.every(r => r.exhausted)) return null;
     }
     return null;

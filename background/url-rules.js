@@ -29,7 +29,7 @@ function buildHashOptions(options) {
     return hashStr;
 }
 
-function getModifiedUrlIfNeeded(urlString, currentResultsPerPage, currentDefaultSortMode) {
+function getModifiedUrlIfNeeded(urlString, currentResultsPerPage, currentDefaultSortMode, keepExplicitSort = false) {
     const url = new URL(urlString);
     const options = parseHashOptions(url.hash);
     let needsRewrite = false;
@@ -42,12 +42,16 @@ function getModifiedUrlIfNeeded(urlString, currentResultsPerPage, currentDefault
 
     if (currentDefaultSortMode !== 'standard') {
         const sortConfig = SORT_MODES[currentDefaultSortMode];
-        if (sortConfig && (!hasExplicitSort || options.sortBy !== sortConfig.sortBy || options.sortOrder !== sortConfig.sortOrder)) {
+        if (sortConfig && !hasExplicitSort) {
+            options.sortBy = sortConfig.sortBy;
+            options.sortOrder = sortConfig.sortOrder;
+            needsRewrite = true;
+        } else if (sortConfig && !keepExplicitSort && (options.sortBy !== sortConfig.sortBy || options.sortOrder !== sortConfig.sortOrder)) {
             options.sortBy = sortConfig.sortBy;
             options.sortOrder = sortConfig.sortOrder;
             needsRewrite = true;
         }
-    } else if (hasExplicitSort) {
+    } else if (hasExplicitSort && !keepExplicitSort) {
         delete options.sortBy;
         delete options.sortOrder;
         needsRewrite = true;
@@ -62,7 +66,7 @@ function getModifiedUrlIfNeeded(urlString, currentResultsPerPage, currentDefault
 
 async function updateApiRequestRules(currentResultsPerPage, currentDefaultSortMode) {
     console.log(`Cleanplaats: updateApiRequestRules called with RPP: ${currentResultsPerPage}, Sort: ${currentDefaultSortMode}`);
-    const rulesToRemove = [API_RULE_ID];
+    const rulesToRemove = [API_RULE_ID, API_CHUNK_RULE_ID];
     const rulesToAdd = [];
     const shouldModifyApi = currentResultsPerPage !== '30';
 
@@ -80,6 +84,14 @@ async function updateApiRequestRules(currentResultsPerPage, currentDefaultSortMo
         }
         rulesToAdd.push(rule);
         console.log('Cleanplaats: Adding declarativeNetRequest rule:', JSON.parse(JSON.stringify(rule)));
+        // Higher priority than the redirect above, so the chunk requests of
+        // search-bridge keep their own limit of 30.
+        rulesToAdd.push({
+            id: API_CHUNK_RULE_ID,
+            priority: 2,
+            action: { type: 'allow' },
+            condition: { urlFilter: API_CHUNK_MARKER, requestDomains: API_REQUEST_DOMAINS, resourceTypes: ['xmlhttprequest'] }
+        });
     } else {
         console.log('Cleanplaats: Removing declarativeNetRequest rule as settings are default.');
     }
@@ -170,7 +182,10 @@ async function handleHistoryStateUpdated(details) {
         return;
     }
 
-    const newUrl = getModifiedUrlIfNeeded(details.url, resultsPerPage, defaultSortMode);
+    // A sort picked on the site reaches its URL before the content script's
+    // save reaches us, so the URL's sort is kept here rather than replaced by
+    // a default that is one step behind.
+    const newUrl = getModifiedUrlIfNeeded(details.url, resultsPerPage, defaultSortMode, true);
     console.log(`Cleanplaats: handleHistoryStateUpdated - Original URL: ${details.url}, Processed newUrl: ${newUrl}`);
 
     if (newUrl && newUrl !== details.url) {

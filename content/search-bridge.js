@@ -271,6 +271,77 @@
         }
     }
 
+    // One search response holds at most 30 ads from private sellers, whatever
+    // limit asks for; only web shop ads (Admarkt, ids starting with 'a') come on
+    // top. Newest first has none of those, so a page of 50 or 100 showed exactly
+    // 30, and in the standard order a page of 100 stops at 40 to 80. The ads
+    // left out are on no other page either: the next one starts at offset 100.
+    // Requests for 30 have no such gaps, so a short page is rebuilt from those.
+    //
+    // The marker keeps the background's limit rule off these requests, see
+    // API_CHUNK_MARKER in background/shared.js. It has to come last in the URL.
+    const CHUNK_MARKER = ['part', '1'];
+    const CHUNK_TIMEOUT_MS = 8000;
+
+    function fetchChunk(requestUrl, start) {
+        const chunkUrl = new URL(requestUrl, location.origin);
+        chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
+        chunkUrl.searchParams.set('offset', String(start));
+        chunkUrl.searchParams.delete(CHUNK_MARKER[0]);
+        chunkUrl.searchParams.append(...CHUNK_MARKER);
+        return originalFetch(chunkUrl.href, {
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS)
+        })
+            .then(response => response.ok ? response.json() : null)
+            .then(chunk => ({ start, listings: Array.isArray(chunk?.listings) ? chunk.listings : [] }))
+            .catch(() => ({ start, listings: [] }));
+    }
+
+    // The same answer with the missing ads added, or null when there are none.
+    async function fillShortPage(requestUrl, data) {
+        // The limit rule may have raised the limit after the site asked, so the
+        // server's echo of the request it answered decides, not the URL.
+        const listings = Array.isArray(data?.listings) ? data.listings : [];
+        const pagination = data?.searchRequest?.pagination || {};
+        const limit = Number(pagination.limit) || 0;
+        const offset = Number(pagination.offset) || 0;
+        const end = Math.min(offset + limit, Number(data?.totalResultCount) || 0);
+        if (!(limit > SITE_PAGE_SIZE) || !listings.length || listings.length >= end - offset) return null;
+
+        // The API rounds an offset down to a multiple of the limit.
+        const starts = [];
+        for (let start = Math.floor(offset / SITE_PAGE_SIZE) * SITE_PAGE_SIZE; start < end; start += SITE_PAGE_SIZE) {
+            starts.push(start);
+        }
+        const chunks = await Promise.all(starts.map(start => fetchChunk(requestUrl, start)));
+
+        // Now and then a chunk is an ad short or repeats a paid one. That costs
+        // the page that one ad, not everything after it.
+        const merged = new Map();
+        chunks.forEach(chunk => chunk.listings.forEach((listing, index) => {
+            const position = chunk.start + index;
+            if (position < offset || position >= end || !listing?.itemId) return;
+            if (!merged.has(listing.itemId)) merged.set(listing.itemId, listing);
+        }));
+        // Never fewer than the site would have shown without us.
+        return merged.size > listings.length ? { ...data, listings: [...merged.values()] } : null;
+    }
+
+    function postSearchData(data) {
+        const categories = collectCategories(data);
+        if (categories) {
+            lastCategories = categories;
+            postCategories(categories);
+        }
+
+        const listings = collectListings(data);
+        if (!listings.length) return;
+
+        buffered = buffered.concat(listings).slice(-MAX_BUFFERED);
+        post(listings);
+    }
+
     window.fetch = function (...args) {
         if (typeof args[0] === 'string' && args[0].includes(FEED_PATH)) {
             args[0] = shiftFeedRequest(args[0]);
@@ -282,8 +353,37 @@
 
         const url = getRequestUrl(args[0]);
         const isFeed = url.includes(FEED_PATH);
-        if (!isFeed && !url.includes(SEARCH_PATH)) {
+        const isSearch = !isFeed && url.includes(SEARCH_PATH);
+        if (!isFeed && !isSearch) {
             return responsePromise;
+        }
+
+        // The page waits for the ads its answer left out. Whatever goes wrong,
+        // it gets the answer as it came in.
+        if (isSearch) {
+            const signal = args[1]?.signal || args[0]?.signal;
+            return responsePromise.then(async response => {
+                let result = response;
+                try {
+                    if (response.ok && response.status !== 204) {
+                        const data = await response.clone().json();
+                        const filled = await fillShortPage(url, data);
+                        postSearchData(filled || data);
+                        if (filled) {
+                            result = new Response(JSON.stringify(filled), {
+                                status: response.status,
+                                statusText: response.statusText,
+                                headers: { 'Content-Type': 'application/json' }
+                            });
+                        }
+                    }
+                } catch (error) {
+                    result = response;
+                }
+                // The site moved on to another search in the meantime.
+                if (signal?.aborted) throw signal.reason;
+                return result;
+            });
         }
 
         // Read a clone so the page gets its response body untouched, and swallow
@@ -292,25 +392,10 @@
             if (!response.ok) return;
 
             response.clone().json().then(data => {
-                if (isFeed) {
-                    const feedListings = collectFeedListings(data);
-                    if (!feedListings.length) return;
-                    buffered = buffered.concat(feedListings).slice(-MAX_BUFFERED);
-                    post(feedListings);
-                    return;
-                }
-
-                const categories = collectCategories(data);
-                if (categories) {
-                    lastCategories = categories;
-                    postCategories(categories);
-                }
-
-                const listings = collectListings(data);
-                if (!listings.length) return;
-
-                buffered = buffered.concat(listings).slice(-MAX_BUFFERED);
-                post(listings);
+                const feedListings = collectFeedListings(data);
+                if (!feedListings.length) return;
+                buffered = buffered.concat(feedListings).slice(-MAX_BUFFERED);
+                post(feedListings);
             }).catch(() => {});
         }, () => {});
 
