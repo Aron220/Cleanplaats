@@ -472,6 +472,7 @@ function sendAlertsApiRequest(path, options) {
                 // of a failure the server never answered: that one is for logs.
                 error.serverMessage = typeof data.error === 'string' ? data.error : '';
                 error.status = response.status;
+                error.details = data;
                 if (response.status === 401) {
                     error.sessionExpired = true;
                     handleExpiredAlertsSession(token);
