@@ -271,73 +271,61 @@
         }
     }
 
-    // With a sort order the search API holds at most 30 listings whatever
-    // limit asks for, though it still starts at the offset. A page of 50 or
-    // 100 would show 30 cards. The page is rebuilt from aligned chunks of 30
-    // (offsets 0, 30, 60, ...): those are consecutive and in sort order, and
-    // unlike the short answer to a bigger limit they do not leave gaps.
-    const CHUNK_PARAM = 'cleanplaatsChunk';
+    // One search response holds at most 30 ads from private sellers, whatever
+    // limit asks for; only web shop ads (Admarkt, ids starting with 'a') come on
+    // top. Newest first has none of those, so a page of 50 or 100 showed exactly
+    // 30, and in the standard order a page of 100 stops at 40 to 80. The ads
+    // left out are on no other page either: the next one starts at offset 100.
+    // Requests for 30 have no such gaps, so a short page is rebuilt from those.
+    //
+    // The marker keeps the background's limit rule off these requests, see
+    // API_CHUNK_MARKER in background/shared.js. It has to come last in the URL.
+    const CHUNK_MARKER = ['part', '1'];
+    const CHUNK_TIMEOUT_MS = 8000;
 
-    function fillSortedListings(requestUrl, data) {
-        let parsed;
-        try {
-            parsed = new URL(requestUrl, location.origin);
-        } catch (error) {
-            return null;
-        }
-        if (!parsed.searchParams.get('sortBy') || !parsed.searchParams.get('sortOrder')) return null;
+    function fetchChunk(requestUrl, start) {
+        const chunkUrl = new URL(requestUrl, location.origin);
+        chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
+        chunkUrl.searchParams.set('offset', String(start));
+        chunkUrl.searchParams.delete(CHUNK_MARKER[0]);
+        chunkUrl.searchParams.append(...CHUNK_MARKER);
+        return originalFetch(chunkUrl.href, {
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS)
+        })
+            .then(response => response.ok ? response.json() : null)
+            .then(chunk => ({ start, listings: Array.isArray(chunk?.listings) ? chunk.listings : [] }))
+            .catch(() => ({ start, listings: [] }));
+    }
 
-        // The site's own request came in with the limit it asked for; the
-        // network rule may have raised it since. The server echoes the request
-        // it answered in searchRequest, and that limit is the page size here.
+    // The same answer with the missing ads added, or null when there are none.
+    async function fillShortPage(requestUrl, data) {
+        // The limit rule may have raised the limit after the site asked, so the
+        // server's echo of the request it answered decides, not the URL.
         const listings = Array.isArray(data?.listings) ? data.listings : [];
         const pagination = data?.searchRequest?.pagination || {};
-        const limit = Number(pagination.limit) || Number(parsed.searchParams.get('limit')) || 0;
-        const offset = Number(pagination.offset) || Number(parsed.searchParams.get('offset')) || 0;
-        if (!(limit > SITE_PAGE_SIZE) || listings.length >= limit) return null;
+        const limit = Number(pagination.limit) || 0;
+        const offset = Number(pagination.offset) || 0;
+        const end = Math.min(offset + limit, Number(data?.totalResultCount) || 0);
+        if (!(limit > SITE_PAGE_SIZE) || !listings.length || listings.length >= end - offset) return null;
 
-        const wantedEnd = offset + limit;
-        const total = Number(data?.totalResultCount);
-        const end = Number.isFinite(total) && total > 0 ? Math.min(wantedEnd, total) : wantedEnd;
-        if (offset >= end) return null;
-
-        const chunkStarts = [];
-        for (let position = offset; position < end;) {
-            const chunkStart = Math.floor(position / SITE_PAGE_SIZE) * SITE_PAGE_SIZE;
-            if (!chunkStarts.includes(chunkStart)) chunkStarts.push(chunkStart);
-            position = chunkStart + SITE_PAGE_SIZE;
+        // The API rounds an offset down to a multiple of the limit.
+        const starts = [];
+        for (let start = Math.floor(offset / SITE_PAGE_SIZE) * SITE_PAGE_SIZE; start < end; start += SITE_PAGE_SIZE) {
+            starts.push(start);
         }
+        const chunks = await Promise.all(starts.map(start => fetchChunk(requestUrl, start)));
 
-        const chunkRequests = chunkStarts.map(start => {
-            const chunkUrl = new URL(requestUrl, location.origin);
-            chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
-            chunkUrl.searchParams.set('offset', String(start));
-            chunkUrl.searchParams.set(CHUNK_PARAM, '1');
-            return originalFetch(chunkUrl.href, { credentials: 'same-origin' })
-                .then(response => response.ok ? response.json() : null)
-                .then(chunk => ({ start, listings: Array.isArray(chunk?.listings) ? chunk.listings : [] }))
-                .catch(() => ({ start, listings: [] }));
-        });
-
-        // The chunk offsets are multiples of 30, so a chunk lists consecutive
-        // positions from its start. Keep only the positions this page needs.
-        return Promise.all(chunkRequests).then(chunks => {
-            const byPosition = new Map();
-            chunks.forEach(chunk => {
-                chunk.listings.forEach((listing, index) => byPosition.set(chunk.start + index, listing));
-            });
-            const merged = [];
-            const seen = new Set();
-            for (let position = offset; position < end && merged.length < limit; position++) {
-                const listing = byPosition.get(position);
-                if (!listing) break;
-                if (listing.itemId && seen.has(listing.itemId)) continue;
-                if (listing.itemId) seen.add(listing.itemId);
-                merged.push(listing);
-            }
-            if (!merged.length) return null;
-            return { ...data, listings: merged };
-        });
+        // Now and then a chunk is an ad short or repeats a paid one. That costs
+        // the page that one ad, not everything after it.
+        const merged = new Map();
+        chunks.forEach(chunk => chunk.listings.forEach((listing, index) => {
+            const position = chunk.start + index;
+            if (position < offset || position >= end || !listing?.itemId) return;
+            if (!merged.has(listing.itemId)) merged.set(listing.itemId, listing);
+        }));
+        // Never fewer than the site would have shown without us.
+        return merged.size > listings.length ? { ...data, listings: [...merged.values()] } : null;
     }
 
     function postSearchData(data) {
@@ -352,15 +340,6 @@
 
         buffered = buffered.concat(listings).slice(-MAX_BUFFERED);
         post(listings);
-    }
-
-    function isSortedSearchUrl(url) {
-        try {
-            const parsed = new URL(url, location.origin);
-            return Boolean(parsed.searchParams.get('sortBy') && parsed.searchParams.get('sortOrder'));
-        } catch (error) {
-            return false;
-        }
     }
 
     window.fetch = function (...args) {
@@ -379,31 +358,31 @@
             return responsePromise;
         }
 
-        // A sorted search may need the missing tail fetched before the page
-        // sees the response. Every failure falls back to the response as it
-        // came in. Other requests keep getting the response right away.
-        if (isSearch && isSortedSearchUrl(url)) {
-            return responsePromise.then(response => {
-                if (!response.ok) return response;
-                return response.clone().json().then(data => {
-                    const filled = fillSortedListings(url, data);
-                    if (!filled) {
-                        postSearchData(data);
-                        return response;
-                    }
-                    return filled.then(merged => {
-                        if (!merged) {
-                            postSearchData(data);
-                            return response;
+        // The page waits for the ads its answer left out. Whatever goes wrong,
+        // it gets the answer as it came in.
+        if (isSearch) {
+            const signal = args[1]?.signal || args[0]?.signal;
+            return responsePromise.then(async response => {
+                let result = response;
+                try {
+                    if (response.ok && response.status !== 204) {
+                        const data = await response.clone().json();
+                        const filled = await fillShortPage(url, data);
+                        postSearchData(filled || data);
+                        if (filled) {
+                            result = new Response(JSON.stringify(filled), {
+                                status: response.status,
+                                statusText: response.statusText,
+                                headers: { 'Content-Type': 'application/json' }
+                            });
                         }
-                        postSearchData(merged);
-                        return new Response(JSON.stringify(merged), {
-                            status: response.status,
-                            statusText: response.statusText,
-                            headers: { 'Content-Type': response.headers.get('content-type') || 'application/json' }
-                        });
-                    });
-                }).catch(() => response);
+                    }
+                } catch (error) {
+                    result = response;
+                }
+                // The site moved on to another search in the meantime.
+                if (signal?.aborted) throw signal.reason;
+                return result;
             });
         }
 
@@ -413,15 +392,10 @@
             if (!response.ok) return;
 
             response.clone().json().then(data => {
-                if (isFeed) {
-                    const feedListings = collectFeedListings(data);
-                    if (!feedListings.length) return;
-                    buffered = buffered.concat(feedListings).slice(-MAX_BUFFERED);
-                    post(feedListings);
-                    return;
-                }
-
-                postSearchData(data);
+                const feedListings = collectFeedListings(data);
+                if (!feedListings.length) return;
+                buffered = buffered.concat(feedListings).slice(-MAX_BUFFERED);
+                post(feedListings);
             }).catch(() => {});
         }, () => {});
 

@@ -16,7 +16,7 @@ for (const site of ['marktplaats.nl', '2dehands.be', '2ememain.be']) {
     test(site + ' applies the limit before the site requests each page', async () => {
         const background = load(['background/shared.js', 'background/url-rules.js'], { chrome: {} });
         const location = new URL('https://www.' + site);
-        const window = { addEventListener() {}, fetch: async url => new URL(url, location) };
+        const window = { addEventListener() {}, fetch: async url => Object.assign(new URL(url, location), { ok: false }) };
         load(['content/search-bridge.js'], { window, location });
 
         for (const path of ['/q/desk/', '/l/boeken/', '/u/shop/123/', '/u/shop/123/q/desk/']) {
@@ -69,11 +69,17 @@ for (const limit of [30, 50, 100]) {
                 return { ok: true, json: async () => ({ listings: [{ itemId }] }) };
             }
         });
+        // Page 2 is on screen; the first ad left visible is at the start of page 5.
+        const target = Math.ceil(4 * limit / 30) * 30;
         content.getPageListingIds = () => ['m' + limit];
-        content.isApiListingBlocked = listing => listing.itemId !== 'm' + 4 * limit;
+        content.isApiListingBlocked = listing => listing.itemId !== 'm' + target;
         content.updateEmptyPageBanner();
         await click();
-        assert.deepEqual(requests.map(p => Number(p.get('offset'))), [1, 2, 3, 4, 5, 6].map(n => n * limit));
+        const first = Math.floor(2 * limit / 30) * 30;
+        const scanned = requests.slice(1);
+        assert.equal(Number(requests[0].get('offset')), limit);
+        assert.deepEqual(scanned.map(p => Number(p.get('offset'))), scanned.map((_, i) => first + i * 30));
+        assert.ok(scanned.every(p => p.get('limit') === '30' && p.get('part') === '1'));
         for (const params of requests) {
             assert.equal(params.get('sellerIds[]'), '123');
             assert.equal(params.get('query'), 'desk');
@@ -126,120 +132,99 @@ test('only bypass a failed Next.js router for ordinary links within the same res
     assert.equal(click(next), false);
 });
 
-function jsonResponse(body) {
-    const text = JSON.stringify(body);
-    return {
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        headers: { get: () => 'application/json' },
-        clone: () => jsonResponse(JSON.parse(text)),
-        json: async () => JSON.parse(text),
-        text: async () => text
-    };
-}
-
-function sortedSite({ total = 200, path = '/q/desk/' } = {}) {
+// The search API as measured on the live site (December 2026): positions are
+// counted per 30, and one answer holds at most 30 private ads ('m') whatever
+// limit asks for, with web shop ads ('a') on top.
+function searchSite({ ids, path = '/q/desk/', answer = chunk => chunk }) {
     const location = new URL('https://www.marktplaats.nl' + path);
     const requests = [];
-    const postedListings = [];
+    const posted = [];
     const window = {
         location,
         addEventListener() {},
         postMessage(message) {
-            if (message.type === 'listings') postedListings.push(...message.listings);
+            if (message.type === 'listings') posted.push(...message.listings);
         },
         fetch: async url => {
-            const parsed = new URL(url, location.origin);
-            requests.push(parsed);
-            const limit = Number(parsed.searchParams.get('limit'));
-            const offset = Number(parsed.searchParams.get('offset')) || 0;
-            // Sorted responses hold 30 listings whatever the limit asks for.
-            const sorted = Boolean(parsed.searchParams.get('sortBy'));
-            const count = sorted ? Math.min(30, limit) : limit;
-            const listings = Array.from({ length: Math.max(0, Math.min(count, total - offset)) }, (_, index) => ({
-                itemId: 'm' + (offset + index),
-                title: 'advertentie ' + (offset + index),
-                priceInfo: { priceType: 'FIXED', priceCents: offset + index }
-            }));
-            return jsonResponse({
-                listings,
-                topBlock: [],
-                totalResultCount: total,
-                searchRequest: { pagination: { limit, offset } }
+            const { searchParams } = new URL(url, location);
+            const limit = Number(searchParams.get('limit'));
+            const offset = Math.floor(Number(searchParams.get('offset')) / limit) * limit;
+            const part = searchParams.get('part') === '1';
+            requests.push({ limit, offset, part, url: String(url) });
+            let privateAds = 0;
+            let listings = ids.slice(offset, offset + limit)
+                .filter(id => id[0] === 'a' || ++privateAds <= 30)
+                .map(itemId => ({ itemId }));
+            if (part) listings = answer(listings, offset);
+            if (!listings) return new Response('', { status: 500 });
+            return Response.json({
+                listings, topBlock: [], totalResultCount: ids.length, searchRequest: { pagination: { limit, offset } }
             });
         }
     };
-    load(['content/search-bridge.js'], { window, location, Response });
-    return { window, requests, postedListings };
+    load(['content/search-bridge.js'], { window, location, Response, AbortSignal });
+    const search = async (limit, offset = 0, init) => {
+        const response = await window.fetch(`/lrp/api/search?limit=${limit}&offset=${offset}&query=desk`, init);
+        return (await response.json()).listings.map(listing => listing.itemId);
+    };
+    return { search, requests, posted };
 }
 
-const sortedQuery = 'sortBy=PRICE&sortOrder=INCREASING';
+const privateIds = count => Array.from({ length: count }, (_, i) => 'm' + i);
+// Every third ad is from a web shop, as in the standard order.
+const mixedIds = count => Array.from({ length: count }, (_, i) => (i % 3 ? 'm' : 'a') + i);
 
-test('a sorted search page of 50 is built from chunks of 30', async () => {
-    const { window, requests, postedListings } = sortedSite();
-    const response = await window.fetch('/lrp/api/search?limit=50&offset=0&query=desk&' + sortedQuery);
-    const data = await response.json();
-    assert.deepEqual(data.listings.map(listing => listing.itemId),
-        Array.from({ length: 50 }, (_, index) => 'm' + index));
-    const chunks = requests
-        .filter(request => request.searchParams.get('cleanplaatsChunk') === '1')
-        .map(request => [request.searchParams.get('limit'), request.searchParams.get('offset')])
-        .sort();
-    assert.deepEqual(chunks, [['30', '0'], ['30', '30']]);
-    assert.equal(postedListings.length, 50);
+for (const [name, make] of [['only private ads', privateIds], ['web shops in between', mixedIds]]) {
+    for (const limit of [50, 100]) {
+        test(`pages of ${limit} are full and follow on from each other, with ${name}`, async () => {
+            const ids = make(330);
+            for (const page of [1, 2, 3]) {
+                const site = searchSite({ ids, path: `/q/desk/p/${page}/` });
+                // The site counts pages by 30 whatever the limit.
+                assert.deepEqual(await site.search(limit, (page - 1) * 30), ids.slice((page - 1) * limit, page * limit));
+                assert.equal(site.posted.length, limit);
+                assert.ok(site.requests.slice(1).every(request => request.part && request.limit === 30));
+            }
+        });
+    }
+}
+
+test('a page that is complete costs no extra requests', async () => {
+    for (const [ids, limit] of [[privateIds(300), 30], [privateIds(26), 100], [mixedIds(40), 50]]) {
+        const site = searchSite({ ids });
+        assert.deepEqual(await site.search(limit), ids.slice(0, limit));
+        assert.equal(site.requests.length, 1);
+    }
 });
 
-test('a sorted search page of 100 is built from chunks of 30', async () => {
-    const { window, requests } = sortedSite();
-    const response = await window.fetch('/lrp/api/search?limit=100&offset=0&query=desk&' + sortedQuery);
-    const data = await response.json();
-    assert.deepEqual(data.listings.map(listing => listing.itemId),
-        Array.from({ length: 100 }, (_, index) => 'm' + index));
-    const chunks = requests
-        .filter(request => request.searchParams.get('cleanplaatsChunk') === '1')
-        .map(request => request.searchParams.get('offset'))
-        .sort((left, right) => Number(left) - Number(right));
-    assert.deepEqual(chunks, ['0', '30', '60', '90']);
+test('the last page stops at the last ad', async () => {
+    const ids = privateIds(140);
+    const site = searchSite({ ids, path: '/q/desk/p/2/' });
+    assert.deepEqual(await site.search(100, 30), ids.slice(100));
 });
 
-test('a sorted page 2 at 50 asks for its own window in chunks of 30', async () => {
-    const { window, requests } = sortedSite({ total: 300, path: '/q/desk/p/2/' });
-    // The site pages by 30, so it asks for offset 30; alignSearchOffset moves it to 50.
-    const response = await window.fetch('/lrp/api/search?limit=50&offset=30&query=desk&' + sortedQuery);
-    const data = await response.json();
-    assert.deepEqual(data.listings.map(listing => listing.itemId),
-        Array.from({ length: 50 }, (_, index) => 'm' + (50 + index)));
-    const siteRequest = requests.find(request => request.searchParams.get('cleanplaatsChunk') !== '1');
-    assert.equal(siteRequest.searchParams.get('offset'), '50');
-    const chunks = requests
-        .filter(request => request.searchParams.get('cleanplaatsChunk') === '1')
-        .map(request => request.searchParams.get('offset'))
-        .sort((left, right) => Number(left) - Number(right));
-    assert.deepEqual(chunks, ['30', '60', '90']);
+test('a chunk that is short, repeats an ad or fails costs only those ads', async () => {
+    const ids = privateIds(300);
+    const short = searchSite({ ids, answer: (chunk, offset) => offset === 0 ? chunk.slice(0, 29) : chunk });
+    assert.deepEqual(await short.search(100), ids.slice(0, 100).filter(id => id !== 'm29'));
+
+    const repeats = searchSite({ ids, answer: (chunk, offset) => offset === 30 ? [{ itemId: 'm0' }, ...chunk.slice(1)] : chunk });
+    assert.deepEqual(await repeats.search(100), ids.slice(0, 100).filter(id => id !== 'm30'));
+
+    const failed = searchSite({ ids, answer: (chunk, offset) => offset === 30 ? null : chunk });
+    assert.equal((await failed.search(100)).length, 70);
 });
 
-test('the end of a sorted result set is not padded', async () => {
-    const { window, requests } = sortedSite({ total: 40 });
-    const response = await window.fetch('/lrp/api/search?limit=50&offset=0&query=desk&' + sortedQuery);
-    const data = await response.json();
-    assert.deepEqual(data.listings.map(listing => listing.itemId),
-        Array.from({ length: 40 }, (_, index) => 'm' + index));
-    assert.equal(requests.filter(request => request.searchParams.get('cleanplaatsChunk') === '1').length, 2);
+test('the page never gets fewer ads than the site sent', async () => {
+    const ids = privateIds(300);
+    const site = searchSite({ ids, answer: () => null });
+    assert.deepEqual(await site.search(100), ids.slice(0, 30));
 });
 
-test('an unsorted page and a sorted page of 30 are left alone', async () => {
-    const unsorted = sortedSite();
-    const unsortedResponse = await unsorted.window.fetch('/lrp/api/search?limit=50&offset=0&query=desk');
-    const unsortedData = await unsortedResponse.json();
-    assert.equal(unsortedData.listings.length, 50);
-    assert.equal(unsorted.requests.filter(request => request.searchParams.get('cleanplaatsChunk')).length, 0);
-
-    const sorted30 = sortedSite();
-    const sortedResponse = await sorted30.window.fetch('/lrp/api/search?limit=30&offset=0&query=desk&' + sortedQuery);
-    const sortedData = await sortedResponse.json();
-    assert.equal(sortedData.listings.length, 30);
-    assert.equal(sorted30.requests.length, 1);
+test('a search the site has given up on is not answered', async () => {
+    const controller = new AbortController();
+    const site = searchSite({ ids: privateIds(300), answer: chunk => { controller.abort(); return chunk; } });
+    await assert.rejects(site.search(100, 0, { signal: controller.signal }), { name: 'AbortError' });
 });
 
 test('a sort picked on the site is kept while the saved default catches up', () => {
@@ -249,7 +234,7 @@ test('a sort picked on the site is kept while the saved default catches up', () 
     assert.equal(background.getModifiedUrlIfNeeded(sorted, '50', 'standard'), 'https://www.marktplaats.nl/q/desk/#limit:50');
 });
 
-test('the chunk fetch is allowed past the limit redirect', async () => {
+test('requests for 30 are allowed past the limit redirect', async () => {
     const updates = [];
     const background = load(['background/shared.js', 'background/url-rules.js'], {
         chrome: { declarativeNetRequest: { updateDynamicRules: async options => updates.push(options) } }
@@ -261,6 +246,11 @@ test('the chunk fetch is allowed past the limit redirect', async () => {
     assert.equal(rules[1].priority, 2);
     assert.equal(rules[1].condition.urlFilter, background.API_CHUNK_MARKER);
     assert.equal(rules[0].action.redirect.transform.queryTransform.addOrReplaceParams[0].value, '50');
+
+    // '|' anchors the marker at the end of the URL, where both callers put it.
+    const site = searchSite({ ids: privateIds(300) });
+    await site.search(50);
+    assert.ok(site.requests.slice(1).every(request => (request.url + '|').endsWith(background.API_CHUNK_MARKER)));
 
     await background.updateApiRequestRules('30', 'standard');
     assert.deepEqual(Array.from(updates[1].removeRuleIds), [1, 2]);
