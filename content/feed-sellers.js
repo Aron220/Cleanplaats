@@ -348,7 +348,7 @@ function hideBlockedSellersInFeed() {
         if (card.hasAttribute('data-cleanplaats-hidden')) return;
 
         const seller = getFeedCardSeller(card);
-        if (seller && isSellerBlacklisted(seller.id, seller.name) && hideElement(card)) {
+        if (seller && isSellerBlacklisted(seller.id, seller.name) && hideElement(card, 'seller')) {
             hidden++;
         }
     });

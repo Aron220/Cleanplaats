@@ -817,6 +817,10 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     cursor: default;
 }
 
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-peek-button {
+    margin: 10px 0 0 29px;
+}
+
 /* Under a preference, in line with the text of its label. */
 #cleanplaats-panel .cleanplaats-panel-views .cleanplaats-option-sub-button {
     margin-left: 48px;

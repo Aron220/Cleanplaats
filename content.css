@@ -229,7 +229,7 @@
   }
   
   /* Hidden elements */
-  [data-cleanplaats-hidden] {
+  [data-cleanplaats-hidden]:not([data-cleanplaats-peek]) {
     display: none !important;
   }
 
@@ -270,7 +270,7 @@
   }
 
   /* Target any list items that might contain ads */
-  li[data-cleanplaats-hidden]:not(.cleanplaats-leaving) {
+  li[data-cleanplaats-hidden]:not(.cleanplaats-leaving, [data-cleanplaats-peek]) {
       display: none !important;
       margin: 0 !important;
       padding: 0 !important;
@@ -858,7 +858,7 @@
 
 
   /* Ensure removed ads do not leave blank spaces */
-  .hz-Listing[data-cleanplaats-hidden]:not(.cleanplaats-leaving) {
+  .hz-Listing[data-cleanplaats-hidden]:not(.cleanplaats-leaving, [data-cleanplaats-peek]) {
     display: none !important;
   }
 
@@ -868,9 +868,32 @@
 
   /* The photo grid wraps each card in a bare <li> grid cell, which would stay
      behind as a hole in the grid. */
-  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]:not(.cleanplaats-leaving)),
-  .hz-Listings--photo-view > li:has(> article[data-cleanplaats-hidden]:not(.cleanplaats-leaving)) {
+  .hz-ContentCards > li:has(> .hz-StructuredListing[data-cleanplaats-hidden]:not(.cleanplaats-leaving, [data-cleanplaats-peek])),
+  .hz-Listings--photo-view > li:has(> article[data-cleanplaats-hidden]:not(.cleanplaats-leaving, [data-cleanplaats-peek])) {
     display: none !important;
+  }
+
+  /* Hidden, but looked at for a moment: see updatePeek(). */
+  [data-cleanplaats-hidden][data-cleanplaats-peek] {
+    position: relative;
+    outline: 2px dashed #a3541c;
+    outline-offset: 4px;
+  }
+
+  [data-cleanplaats-hidden][data-cleanplaats-peek]::after {
+    content: attr(data-cleanplaats-peek);
+    position: absolute;
+    z-index: 3;
+    top: 6px;
+    left: 6px;
+    /* Beside the heart on a photo tile. */
+    max-width: calc(100% - 50px);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #a3541c;
+    color: #fff;
+    font: 600 11px/16px Arial, sans-serif;
+    pointer-events: none;
   }
 
   /* The homepage feed loads its next page when this marker under the cards
@@ -1136,6 +1159,13 @@
 
   .cleanplaats-empty-page-btn:hover:not(:disabled) {
     background: #2a47c0;
+  }
+
+  .cleanplaats-empty-page-peek,
+  .cleanplaats-empty-page-peek:hover:not(:disabled) {
+    background: none !important;
+    color: inherit;
+    text-decoration: underline;
   }
 
   .cleanplaats-empty-page-btn:disabled {

@@ -113,7 +113,7 @@ function hideBlockedCategoryListings() {
     getCategoryFilterCards().forEach(listing => {
         if (listing.hasAttribute('data-cleanplaats-hidden')) return;
         const facts = getListingFacts(listing);
-        if (facts && isListingCategoryBlocked(facts.categoryId, facts.l1CategoryId) && hideElement(listing)) {
+        if (facts && isListingCategoryBlocked(facts.categoryId, facts.l1CategoryId) && hideElement(listing, 'category')) {
             count++;
         }
     });
