@@ -165,3 +165,61 @@ test('a page that still describes the previous ad says nothing about this seller
     assert.equal(page.shown, null);
     assert.deepEqual(page.answers, {});
 });
+
+test('a block made in another tab while this one loads is kept', async () => {
+    let listener, answerSettings, answerSellers;
+    const saved = [];
+    const content = load(['content/shared.js', 'content/storage.js'], {
+        chrome: {
+            runtime: {},
+            storage: {
+                local: { get: (_, done) => { answerSettings = done; }, set: (items, done) => { saved.push(items); done(); } },
+                onChanged: { addListener: added => { listener = added; } }
+            }
+        }
+    });
+    content.window.localStorage = { getItem: () => null, setItem() {} };
+    Object.assign(content, {
+        isSearchResultsPage: () => false, setListingBidsFromStorage() {}, applyDarkModeToDocument() {}, persistDarkModePreference() {}, updateBlacklistModal() {},
+        updateTermsModal() {}, updateBlockedListingsModal() {}, loadSellerAds: () => new Promise(done => { answerSellers = done; })
+    });
+
+    const loading = content.loadSettings();
+    answerSettings({ cleanplaatsSettings: JSON.stringify({ blacklistedTerms: ['kapot'] }) });
+    const newValue = JSON.stringify({ blacklistedTerms: ['kapot', 'defect'] });
+    listener({ cleanplaatsSettings: { newValue }, cleanplaatsSettingsWriter: { newValue: 'another-tab:1' } }, 'local');
+    answerSellers();
+    await loading;
+
+    assert.deepEqual(plain(content.CLEANPLAATS.settings.blacklistedTerms), ['kapot', 'defect']);
+    assert.equal(saved.length, 0);
+});
+
+test('opening a page saves nothing', () => {
+    const applySettings = readFileSync(new URL('../content/ui.js', import.meta.url), 'utf8').match(/function applySettings\(\) \{[\s\S]*?\n\}/)[0];
+    assert.doesNotMatch(applySettings, /saveSettings/);
+});
+
+test('on a photo tile without a link, the search answer says what is for sale and by whom', () => {
+    class Element {}
+    const content = load(['content/shared.js', 'content/cleanup.js'], { Element });
+    content.isSearchResultsPage = () => true;
+    const photo = { getAttribute: name => (name === 'src' ? 'https://images.marktplaats.com/x/images/ab/abcdef01-1111?rule=x' : null) };
+    const tile = Object.assign(new Element(), {
+        classList: { contains: name => name === 'hz-StructuredListing' },
+        closest: () => tile,
+        querySelector: selector => (selector.includes('img') ? photo
+            : selector.includes('hz-StructuredListing-body') ? { textContent: '€ 50 Fiets Amsterdam' } : null)
+    });
+    assert.equal(content.getListingTitleText(tile), '');
+
+    content.indexApiListings([{
+        itemId: 'm1', title: 'Fiets', imageUrls: ['//images.marktplaats.com/x/images/ab/abcdef01-1111?rule=y'],
+        sellerInformation: { sellerId: 13, sellerName: 'Demi' }
+    }]);
+    // Not the place, which is on the tile as well.
+    assert.equal(content.getListingTitleText(tile), 'fiets');
+    assert.equal(content.getListingSellerId(tile), '13');
+    // Stored fingerprints are made from this.
+    assert.equal(content.getListingTitleBlockText(tile), '€ 50 fiets amsterdam');
+});

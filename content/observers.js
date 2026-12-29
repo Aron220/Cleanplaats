@@ -59,7 +59,7 @@ const CLEANPLAATS_OBSERVER_OPTIONS = {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['class', 'style', 'hidden', 'aria-hidden']
+    attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'href']
 };
 
 function runScheduledCleanup() {
@@ -181,6 +181,13 @@ function setupObservers() {
 
             if (mutation.type === 'attributes') {
                 const target = mutation.target;
+
+                // Another ad in a card that was already there.
+                if (mutation.attributeName === 'href' && target.closest(CLEANPLAATS_LISTING_SELECTOR)) {
+                    shouldCleanup = true;
+                    break;
+                }
+
                 if (target?.matches?.(CLEANPLAATS_SELLER_INFO_SELECTOR)) {
                     scheduleSellerAgeWarningCheck();
                     scheduleSellerVerificationCheck();

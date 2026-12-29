@@ -2,37 +2,54 @@
  * Content-script cleanup and filtering routines.
  */
 
-function getListingTitleElement(container) {
-    if (!(container instanceof Element)) return null;
+var CLEANPLAATS_TITLE_SELECTORS = [
+    '.hz-StructuredListing-title',
+    '.hz-Listing-title',
+    '[class*="ListingTitle_hz-Listing-title"]',
+    '[class*="ListingTitle_hz-StructuredListing-title"]',
+    '[class*="ViewContentCars_title__"]'
+];
 
-    return container.querySelector([
-        '.hz-StructuredListing-title',
-        '.hz-Listing-title',
+// The title, or on a card that does not mark it the whole block it is in, with
+// the price and the place. Good enough to recognise a card by, and stored
+// fingerprints are made from it (see getListingCardFingerprint()), so what this
+// returns must not change.
+function getListingTitleBlockText(container) {
+    if (!(container instanceof Element)) return '';
+
+    const block = container.querySelector([
+        ...CLEANPLAATS_TITLE_SELECTORS,
         '.hz-Listing-group--title-description',
-        '.hz-StructuredListing-body',
-        '[class*="ListingTitle_hz-Listing-title"]',
-        '[class*="ListingTitle_hz-StructuredListing-title"]',
-        '[class*="ViewContentCars_title__"]'
+        '.hz-StructuredListing-body'
     ].join(', '));
+    return block?.textContent?.trim().toLowerCase() || '';
 }
 
-function getListingTitleText(container) {
-    const titleElement = getListingTitleElement(container);
-    return titleElement?.textContent?.trim().toLowerCase() || '';
-}
-
-// The title as the card shows it, for the toast and the list of hidden ads.
-// getListingTitleText() is lowercased for the filters, and on a photo-grid tile
-// reads the whole body, price and place included.
+// The title as the site writes it, for the toast and the list of hidden ads. A
+// photo-grid tile does not mark which of its lines is the title, so there it
+// comes from the search payload.
 function getListingDisplayTitle(container) {
-    const titleElement = container.querySelector([
-        '.hz-StructuredListing-title',
-        '.hz-Listing-title',
-        '[class*="ListingTitle_hz-Listing-title"]',
-        '[class*="ListingTitle_hz-StructuredListing-title"]',
-        '[class*="ViewContentCars_title__"]'
-    ].join(', '));
-    return titleElement?.textContent?.trim() || getListingTitleText(container);
+    if (!(container instanceof Element)) return '';
+
+    const marked = container.querySelector(CLEANPLAATS_TITLE_SELECTORS.join(', '))?.textContent?.trim();
+    if (marked) return marked;
+
+    const card = container.closest(CLEANPLAATS_LISTING_SELECTOR) || container;
+    return getListingFacts(card)?.title || getListingTitleBlockText(container);
+}
+
+// For the blocked words. Someone who hides "amsterdam" in titles does not mean
+// everything for sale in Amsterdam, so a tile whose title is not known yet has
+// none: the search response that brings it schedules another pass.
+function getListingTitleText(container) {
+    if (!(container instanceof Element)) return '';
+
+    const card = container.closest(CLEANPLAATS_LISTING_SELECTOR) || container;
+    if (isSearchResultsPage() && card.classList.contains('hz-StructuredListing')
+        && !card.querySelector(CLEANPLAATS_TITLE_SELECTORS.join(', '))) {
+        return (getListingFacts(card)?.title || '').toLowerCase();
+    }
+    return getListingDisplayTitle(container).toLowerCase();
 }
 
 function getListingDescriptionText(container) {
@@ -187,6 +204,7 @@ function revealListings() {
 }
 
 function performCleanup() {
+    showReusedCards();
     removeAllAds();
     removePersistentGoogleAds();
     if (CLEANPLAATS.settings.removeFavoriteRelatedAds) removeSimilarAdsSections();
@@ -284,14 +302,36 @@ function performCleanup() {
 function resetPreviousChanges() {
     resetStats();
 
-    document.querySelectorAll('[data-cleanplaats-hidden]').forEach(el => {
-        try {
-            el.style.cssText = el.getAttribute('data-original-style') || '';
-            el.removeAttribute('data-cleanplaats-hidden');
-            el.removeAttribute('data-original-style');
-        } catch (error) {
-            console.error('Cleanplaats: Error restoring element', error);
-        }
+    document.querySelectorAll('[data-cleanplaats-hidden]').forEach(showHiddenElement);
+}
+
+function showHiddenElement(element) {
+    try {
+        element.style.cssText = element.getAttribute('data-original-style') || '';
+        element.removeAttribute('data-cleanplaats-hidden');
+        element.removeAttribute('data-original-style');
+    } catch (error) {
+        console.error('Cleanplaats: Error restoring element', error);
+    }
+}
+
+// Which ad a card shows, from its link, or its photo on the cards without one.
+// Empty on a card that is still filling up, and on anything that is no card.
+function getCardAdKey(card) {
+    if (!card.matches(CLEANPLAATS_LISTING_SELECTOR)) return '';
+
+    const image = card.querySelector('img[src*="/images/"], img[data-src*="/images/"]');
+    return getListingIdFromUrl(card.querySelector('a[href*="/v/"]')?.href)
+        || ((image?.getAttribute('src') || image?.getAttribute('data-src') || '').match(CLEANPLAATS_LISTING_IMAGE_ID_PATTERN)?.[1] || '').toLowerCase();
+}
+
+// React can put another ad in a card it already has, and what we set on the card
+// stays. Whether the new ad has to go is for the pass that follows to say.
+function showReusedCards() {
+    document.querySelectorAll(`:is(${CLEANPLAATS_LISTING_SELECTOR})[data-cleanplaats-hidden]`).forEach(card => {
+        const hiddenFor = card.getAttribute('data-cleanplaats-hidden');
+        const shows = getCardAdKey(card);
+        if (hiddenFor !== 'true' && shows && shows !== hiddenFor) showHiddenElement(card);
     });
 }
 
@@ -764,7 +804,8 @@ function hideElement(element) {
 
     try {
         element.setAttribute('data-original-style', element.style.cssText);
-        element.setAttribute('data-cleanplaats-hidden', 'true');
+        // What it is hidden for, see showReusedCards(). Only a card has this.
+        element.setAttribute('data-cleanplaats-hidden', getCardAdKey(element) || 'true');
         element.style.setProperty('display', 'none', 'important');
 
         return true;
