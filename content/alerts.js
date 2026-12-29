@@ -78,6 +78,7 @@ var cleanplaatsAlertsRuntime = {
  */
 var ALERTS_TEXT_NL = {
     watch: 'Houd in de gaten',
+    watchHow: 'Komt er een nieuwe bij, dan krijg je een bericht. Aanzetten doe je op cleanplaats.com.',
     watchLabel: name => `Houd ${name} in de gaten, opent cleanplaats.com`,
     allPrices: 'Alle prijzen',
     priceTo: amount => `Tot ${amount}`,
@@ -124,6 +125,7 @@ var ALERTS_TEXT_NL = {
 
 var ALERTS_TEXT_FR = {
     watch: 'Surveiller',
+    watchHow: 'Dès qu’une nouvelle annonce arrive, vous recevez un message. L’activation se fait sur cleanplaats.com.',
     watchLabel: name => `Surveiller ${name}, ouvre cleanplaats.com`,
     allPrices: 'Tous les prix',
     priceTo: amount => `Jusqu’à ${amount}`,
