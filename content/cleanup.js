@@ -228,7 +228,7 @@ function performCleanup() {
     getSearchResultCards().forEach(listing => {
         const sellerName = getListingSellerName(listing);
         if (!sellerName) return;
-        if (isSellerBlacklisted(getListingSellerId(listing), sellerName) && hideElement(listing)) {
+        if (isSellerBlacklisted(getListingSellerId(listing), sellerName) && hideElement(listing, 'seller')) {
             userBlockedCount++;
         }
     });
@@ -241,7 +241,7 @@ function performCleanup() {
         CLEANPLAATS.settings.blacklistedTerms.forEach(term => {
             if (title.includes(term.toLowerCase())) {
                 const listingEl = link.closest(CLEANPLAATS_LISTING_SELECTOR) || link;
-                if (hideElement(listingEl)) userBlockedCount++;
+                if (hideElement(listingEl, 'word')) userBlockedCount++;
             }
         });
     });
@@ -250,7 +250,7 @@ function performCleanup() {
         const title = getListingTitleText(listing);
         if (!title) return;
         CLEANPLAATS.settings.blacklistedTerms.forEach(term => {
-            if (title.includes(term.toLowerCase()) && hideElement(listing)) {
+            if (title.includes(term.toLowerCase()) && hideElement(listing, 'word')) {
                 userBlockedCount++;
             }
         });
@@ -262,7 +262,7 @@ function performCleanup() {
             const description = getListingDescriptionText(listing);
             if (!description) return;
             CLEANPLAATS.settings.blacklistedDescriptionTerms.forEach(term => {
-                if (description.includes(term.toLowerCase()) && hideElement(listing)) {
+                if (description.includes(term.toLowerCase()) && hideElement(listing, 'word')) {
                     userBlockedCount++;
                 }
             });
@@ -277,7 +277,7 @@ function performCleanup() {
             const listingId = getListingCardId(listing);
             if (!listingId) return;
             listing.dataset.cleanplaatsListingId = listingId;
-            if (CLEANPLAATS.settings.blockedListings.some(b => b.id === listingId) && hideElement(listing)) {
+            if (CLEANPLAATS.settings.blockedListings.some(b => b.id === listingId) && hideElement(listing, 'listing')) {
                 userBlockedCount++;
             }
         });
@@ -297,6 +297,7 @@ function performCleanup() {
     updateFeedPause();
     nudgeFeedLoader();
     refreshCategorySuggestions();
+    updatePeek();
 }
 
 function resetPreviousChanges() {
@@ -309,6 +310,7 @@ function showHiddenElement(element) {
     try {
         element.style.cssText = element.getAttribute('data-original-style') || '';
         element.removeAttribute('data-cleanplaats-hidden');
+        element.removeAttribute('data-cleanplaats-peek');
         element.removeAttribute('data-original-style');
     } catch (error) {
         console.error('Cleanplaats: Error restoring element', error);
@@ -364,7 +366,7 @@ function getPriorityBadgeLabels() {
 }
 
 function removeTopAdvertisements() {
-    let removedCount = findAndHideListings(CLEANPLAATS_PRIORITY_BADGE_SELECTOR, getPriorityBadgeLabels().topAd);
+    let removedCount = findAndHideListings(CLEANPLAATS_PRIORITY_BADGE_SELECTOR, getPriorityBadgeLabels().topAd, 'topAd');
     removedCount += hideRepeatsOfTopAds();
     CLEANPLAATS.stats.topAdsRemoved += removedCount;
 }
@@ -393,14 +395,14 @@ function hideRepeatsOfTopAds() {
         if (listing.hasAttribute('data-cleanplaats-hidden')) return;
 
         const itemId = getListingIdFromUrl(listing.querySelector('a[href*="/v/"]')?.href);
-        if (itemId && topAdIds.has(itemId) && hideElement(listing)) count++;
+        if (itemId && topAdIds.has(itemId) && hideElement(listing, 'topAd')) count++;
     });
 
     return count;
 }
 
 function removeDagtoppers() {
-    const removedCount = findAndHideListings(CLEANPLAATS_PRIORITY_BADGE_SELECTOR, getPriorityBadgeLabels().dagtopper);
+    const removedCount = findAndHideListings(CLEANPLAATS_PRIORITY_BADGE_SELECTOR, getPriorityBadgeLabels().dagtopper, 'dagtopper');
     CLEANPLAATS.stats.dagtoppersRemoved += removedCount;
 }
 
@@ -425,7 +427,7 @@ function removePromotedListings() {
 
                 if (hasVisitWebsite) {
                     const listing = sellerLink.closest(CLEANPLAATS_LISTING_SELECTOR);
-                    if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing)) {
+                    if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing, 'business')) {
                         count++;
                     }
                 }
@@ -446,7 +448,7 @@ function removePromotedListings() {
                 return;
             }
 
-            if (hideElement(listing)) {
+            if (hideElement(listing, 'business')) {
                 count++;
             }
         } catch (error) {
@@ -460,7 +462,7 @@ function removePromotedListings() {
                 return;
             }
 
-            if (hideElement(listing)) {
+            if (hideElement(listing, 'business')) {
                 count++;
             }
         } catch (error) {
@@ -501,7 +503,7 @@ function removeOpvalStickerListings() {
         document.querySelectorAll(selector).forEach(sticker => {
             try {
                 const listing = sticker.closest('.hz-Listing');
-                if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing)) {
+                if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing, 'sticker')) {
                     count++;
                 }
             } catch (error) {
@@ -511,7 +513,7 @@ function removeOpvalStickerListings() {
     });
 
     // The photo grid shows a sticker as a plain badge, one class for any text.
-    count += hideCardsByFacts(facts => facts.sticker);
+    count += hideCardsByFacts(facts => facts.sticker, 'sticker');
 
     CLEANPLAATS.stats.opvalStickersRemoved += count;
 }
@@ -520,22 +522,22 @@ function removeReservedListings() {
     let count = findAndHideListings('.hz-Listing-price, [class*="ListingPrice_hz-Listing-price"], .hz-StructuredListing-price, [class*="ViewContentCars_price"]', [
         'gereserveerd',
         'réservé'
-    ]);
-    count += hideCardsByFacts(facts => facts.reserved);
+    ], 'reserved');
+    count += hideCardsByFacts(facts => facts.reserved, 'reserved');
     CLEANPLAATS.stats.reservedRemoved += count;
 }
 
 // For the filters a photo-grid tile or a car gives nothing to go on, see
 // getListingFacts(). A card whose listing is not known yet stays up: the search
 // response that describes it schedules another pass when it comes in.
-function hideCardsByFacts(test) {
+function hideCardsByFacts(test, reason) {
     let count = 0;
 
     getCardsMatchedByFacts().forEach(card => {
         if (card.hasAttribute('data-cleanplaats-hidden')) return;
 
         const facts = getListingFacts(card);
-        if (facts && test(facts) && hideElement(card)) count++;
+        if (facts && test(facts) && hideElement(card, reason)) count++;
     });
 
     return count;
@@ -774,7 +776,7 @@ function removeNonFeatureBuyerBanner() {
     CLEANPLAATS.stats.otherAdsRemoved += count;
 }
 
-function findAndHideListings(selector, textContent) {
+function findAndHideListings(selector, textContent, reason) {
     let count = 0;
     const expectedTexts = Array.isArray(textContent)
         ? textContent.map(text => text.trim().toLowerCase())
@@ -785,7 +787,7 @@ function findAndHideListings(selector, textContent) {
             const elementText = el.textContent?.trim().toLowerCase();
             if (elementText && expectedTexts.includes(elementText)) {
                 const listing = el.closest(CLEANPLAATS_LISTING_SELECTOR);
-                if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing)) {
+                if (listing && !listing.hasAttribute('data-cleanplaats-hidden') && hideElement(listing, reason)) {
                     count++;
                 }
             }
@@ -797,7 +799,8 @@ function findAndHideListings(selector, textContent) {
     return count;
 }
 
-function hideElement(element) {
+/** `reason` is a key of peekReasons in shared.js, for whoever looks at what is hidden. */
+function hideElement(element, reason = '') {
     if (!element || element.hasAttribute('data-cleanplaats-hidden')) {
         return false;
     }
@@ -806,6 +809,7 @@ function hideElement(element) {
         element.setAttribute('data-original-style', element.style.cssText);
         // What it is hidden for, see showReusedCards(). Only a card has this.
         element.setAttribute('data-cleanplaats-hidden', getCardAdKey(element) || 'true');
+        element.dataset.cleanplaatsWhy = reason;
         element.style.setProperty('display', 'none', 'important');
 
         return true;
@@ -813,6 +817,62 @@ function hideElement(element) {
         console.error('Cleanplaats: Error hiding element', error);
         return false;
     }
+}
+
+// --- A look at what is hidden ---
+
+// The cards stay marked as hidden, so the counts, the feed and skipping empty
+// pages go on as if they were; only the stylesheet lets them through. For this
+// page and this tab: nothing is saved, and another page starts without.
+function isPeeking() {
+    return CLEANPLAATS.runtime.peeking === true;
+}
+
+// Not the cards in a block that is hidden as a whole: those stay out of sight.
+function getHiddenCards() {
+    return [...document.querySelectorAll(`:is(${CLEANPLAATS_LISTING_SELECTOR})[data-cleanplaats-hidden]`)]
+        .filter(card => !card.parentElement?.closest('[data-cleanplaats-hidden]'));
+}
+
+function setPeeking(on) {
+    CLEANPLAATS.runtime.peeking = on;
+    updatePeek();
+    if (!on) return;
+
+    // Else nothing seems to happen, further down a long page.
+    const cards = getHiddenCards().filter(card => card.offsetParent);
+    const inView = ({ top, bottom }) => bottom > 0 && top < innerHeight;
+    if (cards.some(card => inView(card.getBoundingClientRect()))) return;
+    const next = cards.find(card => card.getBoundingClientRect().top > 0) || cards.at(-1);
+    next?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+// After every pass too: a card may be new, gone, or hidden for something else.
+function updatePeek() {
+    const panelText = getPanelLocaleText();
+    const cards = getHiddenCards();
+    const peeking = isPeeking();
+
+    cards.forEach(card => {
+        if (!peeking) {
+            if (!card.hasAttribute('data-cleanplaats-peek')) return;
+            card.removeAttribute('data-cleanplaats-peek');
+            card.style.setProperty('display', 'none', 'important');
+            return;
+        }
+        const label = panelText.peekLabel(panelText.peekReasons[card.dataset.cleanplaatsWhy]);
+        if (card.getAttribute('data-cleanplaats-peek') !== label) card.setAttribute('data-cleanplaats-peek', label);
+        // hideElement() sets this with !important, which no stylesheet can undo.
+        if (card.style.display === 'none') card.style.removeProperty('display');
+    });
+
+    [document.getElementById('cleanplaats-peek'), document.getElementById('cleanplaats-empty-page-peek')].forEach(button => {
+        if (!button) return;
+        const text = peeking ? panelText.peekStop : panelText.peekStart(cards.length);
+        const label = button.querySelector('.cleanplaats-row-label') || button;
+        if (label.textContent !== text) label.textContent = text;
+        button.hidden = cards.length === 0;
+    });
 }
 
 // --- Empty-page skip feature ---
@@ -1217,6 +1277,7 @@ function updateEmptyPageBanner() {
         <p class="cleanplaats-empty-page-text">${panelText.emptyPageText}</p>
         <div class="cleanplaats-empty-page-actions">
             <button class="cleanplaats-empty-page-btn" id="cleanplaats-find-next-page-btn">${panelText.emptyPageFindNext}</button>
+            <button class="cleanplaats-empty-page-btn cleanplaats-empty-page-peek" id="cleanplaats-empty-page-peek" type="button"></button>
             <span class="cleanplaats-empty-page-status" id="cleanplaats-empty-page-status"></span>
         </div>
     `);
@@ -1226,6 +1287,7 @@ function updateEmptyPageBanner() {
         listingsEl.insertAdjacentElement('beforebegin', banner);
     }
 
+    document.getElementById('cleanplaats-empty-page-peek')?.addEventListener('click', () => setPeeking(!isPeeking()));
     document.getElementById('cleanplaats-find-next-page-btn')?.addEventListener('click', async () => {
         const btn = document.getElementById('cleanplaats-find-next-page-btn');
         const status = document.getElementById('cleanplaats-empty-page-status');

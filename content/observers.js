@@ -19,6 +19,9 @@ function performCleanupAndCheckForEmptyPage() {
     // across every page visited and report far more removals than the page holds.
     resetStats();
 
+    // Another page, so out of sight again.
+    CLEANPLAATS.runtime.peeking = false;
+
     // The bid lookups belong to the page they were started for, and this is the
     // only place that knows the page changed. Answers already in are kept; the
     // next page queues its own.

@@ -833,6 +833,14 @@ function getPanelLocaleText() {
             statsBids: 'Avec offre :',
             statsUserBlocked: 'Masquées par vous :',
             statsOther: 'Bannières pub :',
+            peekStart: count => count === 1 ? 'Voir l’annonce masquée' : `Voir les ${count} annonces masquées`,
+            peekStop: 'Masquer à nouveau',
+            peekLabel: reason => reason ? `Masquée : ${reason}` : 'Masquée',
+            peekReasons: {
+                topAd: 'annonce au top payante', dagtopper: 'annonce au top', business: 'professionnel', sticker: 'autocollant',
+                reserved: 'réservée', bids: 'déjà une offre', seller: 'vendeur masqué', word: 'terme masqué',
+                listing: 'masquée par vous', category: 'catégorie masquée'
+            },
             manageSectionTitle: 'Masqué par vous',
             manageTerms: 'Termes',
             manageSellers: 'Vendeurs',
@@ -1096,6 +1104,14 @@ function getPanelLocaleText() {
         statsBids: 'Met biedingen:',
         statsUserBlocked: 'Door jou verborgen:',
         statsOther: 'Reclamebanners:',
+        peekStart: count => count === 1 ? 'Bekijk de verborgen advertentie' : `Bekijk de ${count} verborgen advertenties`,
+        peekStop: 'Verberg ze weer',
+        peekLabel: reason => reason ? `Verborgen: ${reason}` : 'Verborgen',
+        peekReasons: {
+            topAd: 'topadvertentie', dagtopper: is2dehands ? 'topzoekertje' : 'dagtopper', business: 'bedrijf', sticker: 'sticker',
+            reserved: 'gereserveerd', bids: 'al op geboden', seller: 'verkoper', word: 'woord',
+            listing: 'door jou', category: 'categorie'
+        },
         // Under their own heading, so the rows only have to say what kind.
         manageSectionTitle: 'Door jou verborgen',
         manageTerms: 'Termen',

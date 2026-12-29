@@ -324,7 +324,7 @@ function removeListingsWithBids() {
         const facts = getListingBidFacts(listing);
         if (!facts || !isListingKnownToHaveBids(facts.itemId)) return;
 
-        if (hideElement(listing)) CLEANPLAATS.stats.bidListingsRemoved++;
+        if (hideElement(listing, 'bids')) CLEANPLAATS.stats.bidListingsRemoved++;
     });
 }
 

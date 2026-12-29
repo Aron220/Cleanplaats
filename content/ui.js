@@ -302,6 +302,7 @@ function createControlPanel() {
                         </div>
                     </div>
                 </details>
+                <button id="cleanplaats-peek" class="cleanplaats-inline-button cleanplaats-peek-button" type="button" hidden></button>
                 ` : ''}
 
                 <div class="cleanplaats-section-title cleanplaats-section-title-next">${panelText.manageSectionTitle}</div>
@@ -389,6 +390,8 @@ function createControlPanel() {
     });
     setupEventListeners();
     syncDarkModeToggle(CLEANPLAATS.settings.darkMode);
+
+    document.getElementById('cleanplaats-peek')?.addEventListener('click', () => setPeeking(!isPeeking()));
 
     document.getElementById('cleanplaats-manage-blacklist').addEventListener('click', (e) => {
         e.preventDefault();

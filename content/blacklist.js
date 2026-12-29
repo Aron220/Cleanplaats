@@ -233,7 +233,8 @@ function foldAwayWhatHides(hide) {
         .filter(({ rect }) => rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight);
     hide();
 
-    inView.filter(({ card }) => card.isConnected && card.hasAttribute('data-cleanplaats-hidden')).forEach(({ card, rect, display }) => {
+    // While someone looks at what is hidden it stays in view, with its label.
+    inView.filter(({ card }) => card.isConnected && card.hasAttribute('data-cleanplaats-hidden') && !card.hasAttribute('data-cleanplaats-peek')).forEach(({ card, rect, display }) => {
         // hideElement() sets this with !important, which no class can undo.
         card.style.setProperty('display', 'none');
         card.style.setProperty('--cleanplaats-leaving-display', display);
@@ -483,7 +484,7 @@ function injectBlacklistButtons() {
         const sellerId = getListingSellerId(listing);
 
         if (isSellerBlacklisted(sellerId, sellerName)) {
-            hideElement(listing);
+            hideElement(listing, 'seller');
             return;
         }
 
@@ -742,7 +743,7 @@ function injectListingBlockButtons() {
         listing.dataset.cleanplaatsListingId = listingId;
 
         if (blockedListings.some(b => b.id === listingId)) {
-            hideElement(listing);
+            hideElement(listing, 'listing');
             return;
         }
 
@@ -816,7 +817,7 @@ function injectGalleryCardButtons() {
         card.dataset.cleanplaatsListingId = listingId;
 
         if (blockedListings.some(b => b.id === listingId)) {
-            hideElement(card);
+            hideElement(card, 'listing');
             return;
         }
 

@@ -293,3 +293,17 @@ test('on a photo tile without a link, the search answer says what is for sale an
     // Stored fingerprints are made from this.
     assert.equal(content.getListingTitleBlockText(tile), '€ 50 fiets amsterdam');
 });
+
+test('every reason a card can be hidden for has a word in both languages', () => {
+    const code = ['cleanup', 'categories', 'bid-listings', 'feed-sellers', 'blacklist']
+        .map(name => readFileSync(new URL(`../content/${name}.js`, import.meta.url), 'utf8')).join('\n');
+    const reasons = new Set([...code.matchAll(/(?:hideElement|hideCardsByFacts)\([^'\n]*, '(\w+)'\)|(?:topAd|dagtopper|\]), '(\w+)'\)/g)].map(match => match[1] || match[2]));
+    assert.deepEqual([...reasons].sort(), ['bids', 'business', 'category', 'dagtopper', 'listing', 'reserved', 'seller', 'sticker', 'topAd', 'word']);
+    for (const site of ['https://www.marktplaats.nl/', 'https://www.2ememain.be/']) {
+        const location = new URL(site);
+        const content = load(['content/shared.js'], { window: { addEventListener() {}, location }, location });
+        const text = content.getPanelLocaleText();
+        for (const reason of reasons) assert.ok(text.peekReasons[reason], `${reason} on ${site}`);
+        assert.notEqual(text.peekStart(1), text.peekStart(2));
+    }
+});
