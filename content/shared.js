@@ -1388,11 +1388,10 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
         intro: 'Nieuw in deze versie:',
         highlights: [
             'Het paneel heeft een nieuw uiterlijk, in de stijl van cleanplaats.com.',
-            'Onder Verborgen items kun je nu bekijken welke advertenties op de pagina verborgen zijn, en waarom.',
-            'Je zoekopdrachten beheer je voortaan op cleanplaats.com. Vanuit het paneel open je ze, en zet je er een nieuwe klaar.',
+            'Bekijk met één klik welke advertenties op een pagina zijn verborgen, en waarom.',
+            'Je zoekopdrachten beheer je voortaan op cleanplaats.com. Je opent ze vanuit het paneel.',
             'Ben je ingelogd, dan blijft wat je verbergt op al je apparaten verborgen.',
-            'Een geblokkeerd woord verbergt in de fotoweergave geen advertenties meer omdat het in de plaatsnaam staat.',
-            'De verkoper-check hoort nu altijd bij de advertentie die je bekijkt, ook als je snel doorklikt.'
+            'Geblokkeerde woorden en de verkoper-check werken nauwkeuriger.'
         ],
         note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
     },
@@ -1614,11 +1613,10 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
         intro: 'Nouveautés de cette version :',
         highlights: [
             'Le panneau a un nouveau look, dans le style de cleanplaats.com.',
-            'Sous les éléments masqués, vous pouvez maintenant voir quelles annonces de la page sont masquées, et pourquoi.',
-            'Vos recherches se gèrent désormais sur cleanplaats.com. Le panneau les ouvre et y prépare une nouvelle recherche.',
+            'Voyez en un clic quelles annonces d’une page sont masquées, et pourquoi.',
+            'Vos recherches se gèrent désormais sur cleanplaats.com. Vous les ouvrez depuis le panneau.',
             'Si vous êtes connecté, ce que vous masquez reste masqué sur tous vos appareils.',
-            'Dans l’affichage en photos, un terme masqué ne masque plus une annonce parce qu’il figure dans le nom de la localité.',
-            'La vérification du vendeur correspond maintenant toujours à l’annonce que vous regardez, même si vous passez vite à la suivante.'
+            'Les termes masqués et la vérification du vendeur sont plus précis.'
         ],
         note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
     },
