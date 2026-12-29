@@ -331,6 +331,53 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     display: none;
 }
 
+#cleanplaats-panel .cleanplaats-alerts-watch-how {
+    margin: 8px 0 0;
+    color: var(--cpp-ink);
+    font-size: 14px;
+    line-height: 19px;
+}
+
+#cleanplaats-panel .cleanplaats-letterbox {
+    float: right;
+    margin: -2px 0 0 10px;
+    shape-rendering: crispEdges;
+}
+
+#cleanplaats-panel .cleanplaats-letterbox .is-pine { fill: #2f7a63; }
+#cleanplaats-panel .cleanplaats-letterbox .is-light { fill: #5fa58c; }
+#cleanplaats-panel .cleanplaats-letterbox .is-dark { fill: #1b4a3c; }
+#cleanplaats-panel .cleanplaats-letterbox .is-flag { fill: #f0913f; }
+#cleanplaats-panel .cleanplaats-letterbox .is-paper { fill: #fffaf5; }
+#cleanplaats-panel .cleanplaats-letterbox .is-edge { fill: #c08a5c; }
+#cleanplaats-panel .cleanplaats-letterbox .is-wood { fill: #a8693a; }
+#cleanplaats-panel .cleanplaats-letterbox .is-wood-dark { fill: #7d4b28; }
+
+/* In steps, a pixel at a time. */
+#cleanplaats-panel .cleanplaats-letterbox-letter {
+    transition: transform 0.45s steps(9);
+}
+
+#cleanplaats-panel .cleanplaats-letterbox-flag-up {
+    visibility: hidden;
+}
+
+#cleanplaats-panel :is(.cleanplaats-letterbox-flag-up, .cleanplaats-letterbox-flag-down) {
+    transition: visibility 0s 0.45s;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:has(a:is(:hover, :focus-visible)) .cleanplaats-letterbox-letter {
+    transform: translateX(10px);
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:has(a:is(:hover, :focus-visible)) .cleanplaats-letterbox-flag-up {
+    visibility: visible;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:has(a:is(:hover, :focus-visible)) .cleanplaats-letterbox-flag-down {
+    visibility: hidden;
+}
+
 #cleanplaats-panel .cleanplaats-alerts-watch-button {
     display: flex;
     align-items: center;

@@ -81,11 +81,36 @@ function refreshAlertsWatch() {
     link.setAttribute('aria-label', ALERTS_TEXT.watchLabel(watch.name));
 }
 
+/**
+ * A letterbox in pixels. With the pointer or the keyboard on the button the
+ * letter goes in and the flag goes up, see panel.css. The letter slides behind
+ * the box, so the order of the parts matters. Every part is [colour, x, y, width, height].
+ */
+var LETTERBOX = {
+    post: [['wood', 12, 13, 2, 4], ['wood-dark', 14, 13, 1, 4]],
+    inside: [['dark', 6, 4, 6, 1], ['dark', 5, 5, 7, 8]],
+    letter: [
+        ['edge', 0, 6, 9, 6], ['paper', 1, 7, 7, 4],
+        ['edge', 1, 7, 2, 1], ['edge', 3, 8, 1, 1], ['edge', 4, 9, 1, 1], ['edge', 5, 8, 1, 1], ['edge', 6, 7, 2, 1]
+    ],
+    box: [['pine', 9, 4, 9, 1], ['pine', 10, 5, 9, 7], ['light', 11, 5, 6, 1], ['dark', 10, 12, 9, 1], ['dark', 5, 12, 5, 1]],
+    'flag-down': [['flag', 13, 8, 4, 1], ['flag', 16, 9, 2, 1], ['flag', 16, 8, 2, 1]],
+    'flag-up': [['flag', 13, 1, 1, 8], ['flag', 14, 1, 3, 2]]
+};
+
+function letterboxHtml() {
+    const parts = Object.entries(LETTERBOX).map(([part, blocks]) => `<g class="cleanplaats-letterbox-${part}">${
+        blocks.map(([color, x, y, width, height]) => `<rect class="is-${color}" x="${x}" y="${y}" width="${width}" height="${height}"/>`).join('')}</g>`);
+    return `<svg class="cleanplaats-letterbox" viewBox="0 1 19 16" width="57" height="48" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
 function getAlertsWatchHtml() {
     if (!isAlertsSiteSupported()) return '';
     return `<div class="cleanplaats-alerts-watch" id="cleanplaats-alerts-watch" hidden>
+        ${letterboxHtml()}
         <span class="cleanplaats-card-title"></span>
         <span class="cleanplaats-card-text"></span>
+        <p class="cleanplaats-alerts-watch-how">${ALERTS_TEXT.watchHow}</p>
         <a class="cleanplaats-alerts-watch-button">${ALERTS_TEXT.watch}${alertIcon('out', 16)}</a>
     </div>`;
 }
