@@ -88,7 +88,7 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
 }
 
 #cleanplaats-panel .cleanplaats-header button:focus-visible,
-#cleanplaats-panel .cleanplaats-panel-views :is(button, a, select, summary, input):focus-visible {
+#cleanplaats-panel .cleanplaats-panel-views :is(button, a, select, summary, input, .cleanplaats-tooltip-icon):focus-visible {
     outline: 2px solid var(--cpp-pine);
     outline-offset: -2px;
 }
@@ -405,6 +405,19 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     line-height: 17px;
     text-align: center;
     cursor: help;
+    position: relative;
+}
+
+#cleanplaats-panel.collapsed:focus-visible {
+    outline: 2px solid var(--cpp-pine);
+    outline-offset: 2px;
+}
+
+/* A finger needs more than the circle. */
+#cleanplaats-panel .cleanplaats-tooltip-icon::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
 }
 
 .cleanplaats-switch {

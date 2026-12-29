@@ -54,6 +54,9 @@ function applyDarkModeToDocument(enabled) {
     const isEnabled = Boolean(enabled);
     syncSiteThemeClass();
     document.documentElement.classList.toggle(CLEANPLAATS_DARK_MODE_CLASS, isEnabled);
+    // The site's own dark theme as well. On a first visit theme-init.js could not
+    // know that dark is on: what it reads is stored per site.
+    window.cleanplaatsApplyStartupTheme?.(isEnabled);
     persistDarkModePreference(isEnabled);
     syncHeaderLogoForDarkMode(isEnabled);
 

@@ -10,7 +10,8 @@
  *   have a bid on them, so that field decides which cards are worth looking up
  *   on their own ad page. See content/bid-listings.js.
  * - The photo grid ("Foto's", view:gallery-view) renders the same listings as
- *   bare cards: title, price, place, date. No seller name, no description, no
+ *   bare cards: title, price, place, date, without saying which line is the
+ *   title. No seller name, no description, no
  *   "Gereserveerd" label, and a sticker only as an unnamed badge. Those filters
  *   read the card's listing here instead. See getListingFacts() in
  *   content/shared.js.
@@ -190,6 +191,7 @@
                     // absent value to test instead of two.
                     sellerId: sellerId === null || sellerId === undefined ? '' : String(sellerId),
                     priceType: typeof priceType === 'string' ? priceType : '',
+                    title: String(listing.title || '').trim(),
                     sellerName: String(listing.sellerInformation?.sellerName || '').trim(),
                     reserved: listing.reserved === true,
                     // "Moet nu weg" is a product of its own, but the grid shows it
@@ -225,6 +227,7 @@
                 const parentId = item.category.parentId ? String(item.category.parentId) : '';
                 return {
                     itemId: String(item.itemId),
+                    title: String(item.title || '').trim(),
                     categoryId: id,
                     // A listing filed straight under a main category has no parent.
                     l1CategoryId: parentId || id,

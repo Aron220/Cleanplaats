@@ -197,6 +197,9 @@ function applyPanelStateFromOtherTab(serializedPanelState) {
     }
 }
 
+// What other tabs save while this one is still reading, held until it is done.
+var cleanplaatsChangesWhileLoading = null;
+
 function registerSettingsStorageSync() {
     if (cleanplaatsStorageSyncRegistered || !browserAPI?.storage?.onChanged?.addListener) {
         return;
@@ -205,26 +208,37 @@ function registerSettingsStorageSync() {
     browserAPI.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
 
-        // Our own save coming back: this tab is already there, or further along.
-        if (!isOwnSettingsWrite(changes)) {
-            if (changes.cleanplaatsSettings?.newValue) {
-                applySettingsFromOtherTab(changes.cleanplaatsSettings.newValue);
-            }
-
-            if (changes.panelState?.newValue) {
-                applyPanelStateFromOtherTab(changes.panelState.newValue);
-            }
-        }
-
-        if (Object.prototype.hasOwnProperty.call(changes, CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY)) {
-            applyViewedListingsFromStorage(changes[CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY].newValue);
-        }
+        if (cleanplaatsChangesWhileLoading) cleanplaatsChangesWhileLoading.push(changes);
+        else applyStorageChanges(changes);
     });
 
     cleanplaatsStorageSyncRegistered = true;
 }
 
+function applyStorageChanges(changes) {
+    // Our own save coming back: this tab is already there, or further along.
+    if (!isOwnSettingsWrite(changes)) {
+        if (changes.cleanplaatsSettings?.newValue) {
+            applySettingsFromOtherTab(changes.cleanplaatsSettings.newValue);
+        }
+
+        if (changes.panelState?.newValue) {
+            applyPanelStateFromOtherTab(changes.panelState.newValue);
+        }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(changes, CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY)) {
+        applyViewedListingsFromStorage(changes[CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY].newValue);
+    }
+}
+
 function loadSettings() {
+    // Listening before reading: loading waits for more than the settings, and a
+    // block made in another tab in the meantime would be missed, and undone by
+    // the next save here.
+    cleanplaatsChangesWhileLoading = [];
+    registerSettingsStorageSync();
+
     // The ads of blocked sellers come from the background, alongside the
     // settings, see setSellerAdsFromStorage(). A search page has no use for
     // them: its own results say who the sellers are.
@@ -266,7 +280,11 @@ function loadSettings() {
         });
     });
 
-    return Promise.all([settingsLoaded, sellerAdsLoaded]).then(() => {});
+    return Promise.all([settingsLoaded, sellerAdsLoaded]).finally(() => {
+        const missed = cleanplaatsChangesWhileLoading;
+        cleanplaatsChangesWhileLoading = null;
+        missed.forEach(applyStorageChanges);
+    }).then(() => {});
 }
 
 function persistSortPreference() {

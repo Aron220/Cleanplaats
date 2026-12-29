@@ -483,8 +483,7 @@ function injectBlacklistButtons() {
         const sellerId = getListingSellerId(listing);
 
         if (isSellerBlacklisted(sellerId, sellerName)) {
-            listing.setAttribute('data-cleanplaats-hidden', 'true');
-            listing.style.display = 'none';
+            hideElement(listing);
             return;
         }
 
@@ -743,14 +742,11 @@ function injectListingBlockButtons() {
         listing.dataset.cleanplaatsListingId = listingId;
 
         if (blockedListings.some(b => b.id === listingId)) {
-            listing.setAttribute('data-cleanplaats-hidden', 'true');
-            listing.style.display = 'none';
+            hideElement(listing);
             return;
         }
 
         if (listing.querySelector('.cleanplaats-listing-block-btn')) return;
-
-        const title = getListingDisplayTitle(listing);
 
         const btn = document.createElement('button');
         btn.className = 'cleanplaats-blacklist-btn cleanplaats-listing-block-btn';
@@ -760,7 +756,8 @@ function injectListingBlockButtons() {
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            addListingToBlocklist(listingId, title);
+            // Read now: React can have put another ad in this card since.
+            addListingToBlocklist(getListingCardId(listing), getListingDisplayTitle(listing));
         });
 
         const topRightMobile = listing.querySelector('.cleanplaats-seller-topright-mobile');
@@ -819,8 +816,7 @@ function injectGalleryCardButtons() {
         card.dataset.cleanplaatsListingId = listingId;
 
         if (blockedListings.some(b => b.id === listingId)) {
-            card.setAttribute('data-cleanplaats-hidden', 'true');
-            card.style.display = 'none';
+            hideElement(card);
             return;
         }
 

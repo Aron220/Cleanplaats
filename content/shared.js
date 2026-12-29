@@ -173,7 +173,7 @@ function getListingCardFingerprint(listing, legacy = false) {
     const imageSrc = listing.querySelector(imageSelector)?.getAttribute('src') || '';
     const imageId = imageSrc.match(imagePattern)?.[1] || '';
 
-    const title = typeof getListingTitleText === 'function' ? getListingTitleText(listing) : '';
+    const title = typeof getListingTitleBlockText === 'function' ? getListingTitleBlockText(listing) : '';
 
     // The car-advert layout gets our own "hide seller" button appended inside the seller
     // element, so read the seller name without any Cleanplaats markup: the fingerprint has
@@ -323,6 +323,7 @@ function rememberPriceType(itemId, priceType) {
 // Shaped the way content/search-bridge.js sends it.
 function getListingFactsFromApi(listing) {
     return {
+        title: String(listing?.title || '').trim(),
         sellerName: String(listing?.sellerInformation?.sellerName || '').trim(),
         reserved: listing?.reserved === true,
         sticker: Boolean(listing?.opvalStickerText) || listing?.urgencyFeatureActive === true,
@@ -339,6 +340,7 @@ function rememberListingFacts(itemId, facts) {
     if (!key || !facts) return false;
 
     const normalized = {
+        title: String(facts.title || ''),
         sellerName: String(facts.sellerName || ''),
         reserved: facts.reserved === true,
         sticker: facts.sticker === true,
@@ -349,6 +351,7 @@ function rememberListingFacts(itemId, facts) {
 
     const known = CLEANPLAATS.runtime.listingFactsById[key];
     if (known
+        && known.title === normalized.title
         && known.sellerName === normalized.sellerName
         && known.reserved === normalized.reserved
         && known.sticker === normalized.sticker
@@ -552,7 +555,10 @@ function listenForPageSearchResults() {
 function getListingSellerId(listing) {
     if (!(listing instanceof Element)) return '';
 
-    const itemId = getListingIdFromUrl(listing.querySelector('a[href*="/v/"]')?.href);
+    // Without the number a block falls back on the name, and hides everyone who
+    // has that name. So where the card has no link, ask its photo.
+    const itemId = getListingIdFromUrl(listing.querySelector('a[href*="/v/"]')?.href)
+        || getListingItemIdFromImage(listing);
     if (!itemId) return '';
 
     return CLEANPLAATS.runtime.sellerIdsByListingId[itemId] || '';
