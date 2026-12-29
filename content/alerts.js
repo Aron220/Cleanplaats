@@ -17,7 +17,6 @@ var CLEANPLAATS_ALERTS_API_BASE = 'https://api.cleanplaats.com';
 var CLEANPLAATS_ALERTS_TOKEN_KEY = 'cleanplaatsAlertsToken';
 var CLEANPLAATS_ALERTS_API_BASE_KEY = 'cleanplaatsAlertsApiBase';
 
-var CLEANPLAATS_ALERTS_EMAIL_KEY = 'cleanplaatsAlertsEmail';
 var CLEANPLAATS_ALERTS_SYNCED_KEY = 'cleanplaatsAlertsSynced';
 var CLEANPLAATS_ALERTS_WEBSITE = 'https://www.cleanplaats.com';
 
@@ -54,7 +53,8 @@ var CLEANPLAATS_ALERTS_LANG = is2ememainLocale() ? 'fr' : 'nl';
 
 var cleanplaatsAlertsRuntime = {
     token: '',
-    email: '',
+    // Firefox without permission to send anything.
+    consentMissing: false,
     apiBase: '',
     pendingEmail: '',
     // Remembers whether the control panel was expanded when the window opened:
@@ -87,12 +87,13 @@ var ALERTS_TEXT_NL = {
     inCategory: name => `in ${name}`,
     extraFilters: count => `met ${count} extra ${count === 1 ? 'filter' : 'filters'}`,
     loginLine: ['Log in', ', dan komt wat je hier verbergt ook niet in je meldingen.'],
-    loggedIn: email => `Termen, verkopers en advertenties die je verbergt, komen ook niet in je meldingen. Ingelogd als ${email}.`,
+    loggedIn: 'Je bent ingelogd. Termen, verkopers en advertenties die je verbergt, komen ook niet in je meldingen.',
+    consentLine: ['Geef Firefox toestemming', ', dan komt wat je hier verbergt ook niet in je meldingen.'],
     logout: 'Uitloggen',
     logoutToast: 'Je bent uitgelogd.',
     loginToast: 'Je bent ingelogd.',
     loginTitle: 'Inloggen',
-    loginIntro: 'Wat je hier verbergt, komt dan ook niet in je meldingen. En je ziet in het paneel hoeveel er nieuw is.',
+    loginIntro: 'Wat je hier verbergt, komt dan ook niet in je meldingen. Wat je al op een ander apparaat verbergt, wordt hier ook verborgen. En je ziet in het paneel hoeveel er nieuw is.',
     loginEmail: 'Je e-mailadres',
     loginHint: 'We mailen je een code. Een wachtwoord heb je niet nodig.',
     closeButton: 'Sluiten',
@@ -132,12 +133,13 @@ var ALERTS_TEXT_FR = {
     inCategory: name => `dans ${name}`,
     extraFilters: count => `avec ${count} ${count === 1 ? 'filtre' : 'filtres'} en plus`,
     loginLine: ['Connectez-vous', ' : ce que vous masquez ici n’arrivera pas non plus dans vos notifications.'],
-    loggedIn: email => `Les termes, vendeurs et annonces que vous masquez n’arrivent pas non plus dans vos notifications. Connecté avec ${email}.`,
+    loggedIn: 'Vous êtes connecté. Les termes, vendeurs et annonces que vous masquez n’arrivent pas non plus dans vos notifications.',
+    consentLine: ['Donnez votre accord à Firefox', ' : ce que vous masquez ici n’arrivera pas non plus dans vos notifications.'],
     logout: 'Se déconnecter',
     logoutToast: 'Vous êtes déconnecté.',
     loginToast: 'Vous êtes connecté.',
     loginTitle: 'Se connecter',
-    loginIntro: 'Ce que vous masquez ici n’arrivera alors pas non plus dans vos notifications. Et le panneau vous dit combien il y a de nouvelles annonces.',
+    loginIntro: 'Ce que vous masquez ici n’arrivera alors pas non plus dans vos notifications. Ce que vous masquez déjà sur un autre appareil sera aussi masqué ici. Et le panneau vous dit combien il y a de nouvelles annonces.',
     loginEmail: 'Votre adresse e-mail',
     loginHint: 'Nous vous envoyons un code par e-mail. Pas besoin de mot de passe.',
     closeButton: 'Fermer',
@@ -220,8 +222,9 @@ function getAlertSearchContext() {
         if (l2Ids.length === 1) searchParams.l2CategoryId = String(l2Ids[0]);
     } else if (urlQuery) {
         // No filters we can still trust: the term on its own makes a correct
-        // alert, just a broader one than the page the user is looking at.
-        searchParams = { query: urlQuery };
+        // alert, just a broader one than the page the user is looking at. What
+        // stands behind the # does belong to this search, like its price.
+        searchParams = { query: urlQuery, ...readSearchFilters(null) };
     }
 
     // Hash params override (same precedence as buildSearchApiUrl).
@@ -282,6 +285,8 @@ function describeAlertSearch(searchParams, categoryName) {
 
 /** What there is to watch on this page: a name, what it is about and its search. Null when that is nothing. */
 function getAlertWatch() {
+    // The server cannot search inside one shop, and without it this is another search.
+    if (SEARCH_SELLER_PREFIX.test(window.location.pathname)) return null;
     const searchParams = getAlertSearchContext()?.searchParams;
     if (!searchParams) return null;
     const [main, sub] = getAlertCategoryNames(searchParams);
@@ -320,28 +325,28 @@ function openAlertsWebsite(searchParams) {
 
 function initAlertsRuntime() {
     return new Promise(resolve => {
-        const keys = [CLEANPLAATS_ALERTS_TOKEN_KEY, CLEANPLAATS_ALERTS_EMAIL_KEY, CLEANPLAATS_ALERTS_API_BASE_KEY];
+        const keys = [CLEANPLAATS_ALERTS_TOKEN_KEY, CLEANPLAATS_ALERTS_API_BASE_KEY];
         browserAPI.storage.local.get(keys, items => {
             cleanplaatsAlertsRuntime.apiBase = items[CLEANPLAATS_ALERTS_API_BASE_KEY] || CLEANPLAATS_ALERTS_API_BASE;
             cleanplaatsAlertsRuntime.token = items[CLEANPLAATS_ALERTS_TOKEN_KEY] || '';
-            cleanplaatsAlertsRuntime.email = items[CLEANPLAATS_ALERTS_EMAIL_KEY] || '';
             resolve();
         });
     });
 }
 
 /** Keeps the login, or lets go of it and of everything that came with it. */
-function storeAlertsToken(token, email = '') {
-    Object.assign(cleanplaatsAlertsRuntime, { token: token || '', email: token ? email : '' });
+function storeAlertsToken(token) {
+    cleanplaatsAlertsRuntime.token = token || '';
+    clearTimeout(cleanplaatsAlertsRuntime.syncTimer);
     return new Promise(resolve => {
         // Another account has not had these filters yet.
         browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_SYNCED_KEY, () => {
             if (token) {
-                browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_TOKEN_KEY]: token, [CLEANPLAATS_ALERTS_EMAIL_KEY]: email }, resolve);
+                browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_TOKEN_KEY]: token }, resolve);
                 return;
             }
             runAddOns('account', null);
-            browserAPI.storage.local.remove([CLEANPLAATS_ALERTS_TOKEN_KEY, CLEANPLAATS_ALERTS_EMAIL_KEY], resolve);
+            browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_TOKEN_KEY, resolve);
         });
     }).then(() => (token ? undefined : storeAlertsSummary(null)));
 }
@@ -370,12 +375,10 @@ function logOutOfAlerts() {
 function loadAlertsSummary() {
     const age = Date.now() - (CLEANPLAATS.settings.alertsSummary?.updatedAt || 0);
     if (!cleanplaatsAlertsRuntime.token || cleanplaatsAlertsRuntime.summaryLoading || document.hidden
-        || (cleanplaatsAlertsRuntime.email && age < CLEANPLAATS_ALERTS_SUMMARY_MS)) return Promise.resolve();
+        || age < CLEANPLAATS_ALERTS_SUMMARY_MS) return Promise.resolve();
     cleanplaatsAlertsRuntime.summaryLoading = true;
 
     return Promise.all([alertsApiFetch('/api/me'), alertsApiFetch('/api/summary')]).then(([me, summary]) => {
-        cleanplaatsAlertsRuntime.email = me.email;
-        browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_EMAIL_KEY]: me.email });
         runAddOns('account', me);
         return storeAlertsSummary({
             totalCount: summary.searches,
@@ -391,18 +394,36 @@ function loadAlertsSummary() {
     });
 }
 
-/** On the way to the website, where they all get looked at. */
-function markAlertsSeen() {
+/**
+ * Someone goes to look at the finds. Whether they get to see them is up to the
+ * website, where they may still have to log in, so the number stays until the
+ * server says otherwise: asked as soon as they are back here.
+ */
+function askAlertsSummaryAgain() {
     const summary = CLEANPLAATS.settings.alertsSummary;
-    if (!summary?.newMatchCount) return;
-    storeAlertsSummary({ ...summary, newMatchCount: 0 });
-    refreshAlertsPromo();
+    if (summary) storeAlertsSummary({ ...summary, updatedAt: 0 });
+}
+
+/** Logging in or out in one tab counts for all of them. */
+function followAlertsLogin() {
+    browserAPI.storage.onChanged?.addListener((changes, areaName) => {
+        const change = areaName === 'local' && changes[CLEANPLAATS_ALERTS_TOKEN_KEY];
+        const token = change ? change.newValue || '' : cleanplaatsAlertsRuntime.token;
+        if (token === cleanplaatsAlertsRuntime.token) return;
+        cleanplaatsAlertsRuntime.token = token;
+        clearTimeout(cleanplaatsAlertsRuntime.syncTimer);
+        if (!token) runAddOns('account', null);
+        refreshAlertsPanel();
+    });
 }
 
 function startAlerts() {
     if (!isAlertsSiteSupported()) return Promise.resolve();
     return initAlertsRuntime().then(() => {
+        followAlertsLogin();
         refreshAlertsAccountLine();
+        // Taken back in Firefox since the login, or never given to this version.
+        if (cleanplaatsAlertsRuntime.token) checkAlertsDataConsent();
         document.addEventListener('visibilitychange', loadAlertsSummary);
         scheduleAlertFiltersSync();
         return loadAlertsSummary();
@@ -430,6 +451,7 @@ function alertsApiFetch(path, options = {}) {
 }
 
 function sendAlertsApiRequest(path, options) {
+    const token = cleanplaatsAlertsRuntime.token;
     const headers = {
         'Content-Type': 'application/json',
         // The server answers in the language the panel is drawn in. The account
@@ -438,9 +460,7 @@ function sendAlertsApiRequest(path, options) {
         'X-Cleanplaats-Lang': CLEANPLAATS_ALERTS_LANG,
         ...(options.headers || {})
     };
-    if (cleanplaatsAlertsRuntime.token) {
-        headers['Authorization'] = `Bearer ${cleanplaatsAlertsRuntime.token}`;
-    }
+    if (token) headers['Authorization'] = `Bearer ${token}`;
 
     return fetch(`${cleanplaatsAlertsRuntime.apiBase}${path}`, { ...options, headers })
         .then(response => response.json().catch(() => ({})).then(data => {
@@ -452,7 +472,7 @@ function sendAlertsApiRequest(path, options) {
                 error.status = response.status;
                 if (response.status === 401) {
                     error.sessionExpired = true;
-                    handleExpiredAlertsSession();
+                    handleExpiredAlertsSession(token);
                 }
                 throw error;
             }
@@ -466,11 +486,20 @@ function sendAlertsApiRequest(path, options) {
  * only "this token is no longer a session", and that is answered here: drop the
  * token, and show the login view when the window is open.
  */
-function handleExpiredAlertsSession() {
-    if (!cleanplaatsAlertsRuntime.token) return;
-    storeAlertsToken('').then(() => {
-        refreshAlertsPanel();
-        if (document.getElementById('cleanplaats-alerts-body')) renderAlertsLoginView();
+function handleExpiredAlertsSession(token) {
+    if (!token) return;
+    browserAPI.storage.local.get(CLEANPLAATS_ALERTS_TOKEN_KEY, items => {
+        const stored = items[CLEANPLAATS_ALERTS_TOKEN_KEY] || '';
+        // Another tab has logged in since: that login is not the one refused here.
+        if (stored && stored !== token) {
+            cleanplaatsAlertsRuntime.token = stored;
+            return;
+        }
+        if (cleanplaatsAlertsRuntime.token !== token) return;
+        storeAlertsToken('').then(() => {
+            refreshAlertsPanel();
+            if (document.getElementById('cleanplaats-alerts-body')) renderAlertsLoginView();
+        });
     });
 }
 
@@ -522,54 +551,99 @@ function alertFiltersMark(body) {
 function scheduleAlertFiltersSync() {
     if (!cleanplaatsAlertsRuntime.token) return;
     clearTimeout(cleanplaatsAlertsRuntime.syncTimer);
-    cleanplaatsAlertsRuntime.syncTimer = setTimeout(() => {
-        const mark = alertFiltersMark(JSON.stringify(buildAlertFiltersPayload()));
-        browserAPI.storage.local.get(CLEANPLAATS_ALERTS_SYNCED_KEY, items => {
-            if (items[CLEANPLAATS_ALERTS_SYNCED_KEY] !== mark) syncAlertFilters();
-        });
-    }, CLEANPLAATS_ALERTS_SYNC_DELAY_MS);
+    cleanplaatsAlertsRuntime.syncTimer = setTimeout(syncAlertFilters, CLEANPLAATS_ALERTS_SYNC_DELAY_MS);
 }
 
+/** The lists that go along, each with how an entry is read and what makes it the same one. */
+function getAlertFilterLists() {
+    return {
+        blacklistedSellers: [normalizeBlacklistedSellerEntry, getBlacklistedSellerKey],
+        blacklistedTerms: [normalizeImportedTerm, term => term],
+        blacklistedDescriptionTerms: [normalizeImportedTerm, term => term],
+        blockedListings: [normalizeImportedBlockedListing, entry => entry.id]
+    };
+}
+
+/** The given filters with the lists of the server added to them. */
+function withServerFilters(filters, stored) {
+    const lists = Object.entries(getAlertFilterLists())
+        .map(([name, rules]) => [name, mergeSettingsList(filters[name], stored[name], ...rules).list]);
+    return { ...filters, ...Object.fromEntries(lists) };
+}
+
+/**
+ * The server has one set of lists for all devices of an account. So this one
+ * says what it added and removed since the last time, and never sends its lists
+ * as the whole truth: a new phone with nothing on it would wipe everything. The
+ * first time after logging in, what the server has is added here as well, so
+ * that whoever hid it can see it and take it back on any device.
+ */
 function syncAlertFilters() {
-    const filters = buildAlertFiltersPayload();
-    const longestList = Math.max(
-        filters.blacklistedSellers.length,
-        filters.blacklistedTerms.length,
-        filters.blacklistedDescriptionTerms.length,
-        filters.blockedListings.length
-    );
+    const token = cleanplaatsAlertsRuntime.token;
+    if (!token) return Promise.resolve();
 
-    const mark = alertFiltersMark(JSON.stringify(filters));
-    const keepMark = () => browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_SYNCED_KEY]: mark });
+    return new Promise(resolve => {
+        browserAPI.storage.local.get(CLEANPLAATS_ALERTS_SYNCED_KEY, items => resolve(items[CLEANPLAATS_ALERTS_SYNCED_KEY]));
+    }).then(synced => {
+        const filters = buildAlertFiltersPayload();
+        const mark = alertFiltersMark(JSON.stringify(filters));
+        if (synced?.mark === mark || cleanplaatsAlertsRuntime.token !== token) return;
 
-    return alertsApiFetch('/api/filters', {
-        method: 'PUT',
-        body: JSON.stringify({ filters })
-    }).then(response => {
-        keepMark();
-        // Lists that would cost the poller too much are shortened rather than
-        // refused, so a save can succeed and still leave part of a blocklist
-        // behind. The server says how much of each list it kept, and that has
-        // to be passed on: the entries it dropped stop blocking anything, so
-        // ads the panel hides can still arrive as matches.
-        const kept = Number(response && response.maxEntriesPerList);
-        if (!Number.isFinite(kept) || kept <= 0 || longestList <= kept) return;
-        if (alertFiltersSizeWarned) return;
-        alertFiltersSizeWarned = true;
-        showBubbleNotification(ALERTS_TEXT.filtersTrimmedToast(kept));
-    }).catch(error => {
-        console.error('Cleanplaats: Failed to sync filters to alerts server', error);
-        // A body too big to be read at all comes back as 400, and it is the one
-        // failure the user has to know about: nothing was stored, so the alerts
-        // keep running on an older copy of the blocklists. Everything else is a
-        // transient problem that the next page fixes by itself.
-        if (!error || error.status !== 400) return;
-        // The same lists would be refused again, so only new ones are worth a try.
-        keepMark();
-        if (alertFiltersSizeWarned) return;
-        alertFiltersSizeWarned = true;
-        showBubbleNotification(ALERTS_TEXT.filtersTooLargeToast);
+        const keep = value => browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_SYNCED_KEY]: value });
+        const lists = Object.entries(getAlertFilterLists());
+        const { blacklistedSellers, blacklistedTerms, blacklistedDescriptionTerms, blockedListings, ...toggles } = filters;
+        const change = { add: {}, remove: {}, toggles };
+        lists.forEach(([name, [, keyOf]]) => {
+            const before = new Set(synced?.keys?.[name]);
+            const now = new Set(filters[name].map(keyOf));
+            change.add[name] = filters[name].filter(entry => !before.has(keyOf(entry)));
+            change.remove[name] = [...before].filter(key => !now.has(key));
+        });
+
+        return alertsApiFetch('/api/filters', { method: 'PATCH', body: JSON.stringify(change) }).then(response => {
+            // Logged out, or in as someone else, while this was on its way.
+            if (cleanplaatsAlertsRuntime.token !== token) return;
+            const { filters: stored, maxEntriesPerList: most } = response;
+
+            let sent = filters;
+            if (!synced?.keys) {
+                sent = withServerFilters(filters, stored);
+                // Something may have been hidden in the meantime, so onto what is here now.
+                applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, stored)));
+                saveSettings().catch(error => console.error('Cleanplaats: Failed to save filters from the server', error));
+            }
+
+            // Lists that would cost the server too much are shortened. What was
+            // left out stops nothing from arriving, so that has to be said, and
+            // it is offered again with the next change.
+            const keys = {};
+            let trimmed = false;
+            lists.forEach(([name, [, keyOf]]) => {
+                const there = new Set((stored[name] || []).map(keyOf));
+                const here = sent[name].map(keyOf);
+                keys[name] = here.filter(key => there.has(key));
+                trimmed = trimmed || (there.size >= most && keys[name].length < here.length);
+            });
+            keep({ mark: alertFiltersMark(JSON.stringify(sent)), keys });
+            if (trimmed) warnAlertFiltersSize(ALERTS_TEXT.filtersTrimmedToast(most));
+        }).catch(error => {
+            if (!isAnsweredAlertsError(error)) console.error('Cleanplaats: Failed to sync filters to alerts server', error);
+            // A body too big to be read at all comes back as 400, and it is the one
+            // failure the user has to know about: nothing was stored, so the alerts
+            // keep running on an older copy of the blocklists. Everything else is a
+            // transient problem that the next page fixes by itself.
+            if (error?.status !== 400) return;
+            // The same lists would be refused again, so only new ones are worth a try.
+            keep({ mark, keys: synced?.keys });
+            warnAlertFiltersSize(ALERTS_TEXT.filtersTooLargeToast);
+        });
     });
+}
+
+function warnAlertFiltersSize(message) {
+    if (alertFiltersSizeWarned) return;
+    alertFiltersSizeWarned = true;
+    showBubbleNotification(message);
 }
 
 /* ===== The window to log in ===== */
@@ -657,8 +731,10 @@ function showAlertsModal() {
 }
 
 function openAlertsFirstView() {
-    if (cleanplaatsAlertsRuntime.token) hideAlertsModal();
-    else renderAlertsLoginView();
+    if (!cleanplaatsAlertsRuntime.token) return renderAlertsLoginView();
+    hideAlertsModal();
+    scheduleAlertFiltersSync();
+    loadAlertsSummary();
 }
 
 /* ===== Toestemming (Firefox) =====
@@ -674,6 +750,13 @@ function checkAlertsDataConsent() {
         .catch(error => {
             console.error('Cleanplaats: Could not check data consent', error);
             return false;
+        })
+        .then(granted => {
+            if (cleanplaatsAlertsRuntime.consentMissing === granted) {
+                cleanplaatsAlertsRuntime.consentMissing = !granted;
+                refreshAlertsAccountLine();
+            }
+            return granted;
         });
 }
 
@@ -854,7 +937,7 @@ function renderAlertsCodeView() {
             method: 'POST',
             body: JSON.stringify({ email, code })
         }).then(data => {
-            return storeAlertsToken(data.token, email).then(() => {
+            return storeAlertsToken(data.token).then(() => {
                 syncAlertFilters();
                 // The number of new finds was somebody else's, if there was one.
                 CLEANPLAATS.settings.alertsSummary = null;

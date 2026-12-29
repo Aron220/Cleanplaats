@@ -103,31 +103,88 @@ test('there is nothing to watch without a search, or on a whole main category', 
     assert.deepEqual([cheap.name, cheap.about], ['Fietsen en Brommers', 'Tot €\u00a050']);
 });
 
-test('what someone hides goes to the server once, and again when it changes', async () => {
-    const stored = {};
-    const content = load(['content/add-ons.js', 'content/shared.js', 'content/alerts.js'], {
-        chrome: { runtime: {}, storage: { local: {
+test('a shop is not offered, and the price behind the # survives another category', () => {
+    assert.equal(searchPage('/u/fietsenwinkel/123/q/koga/', {}).getAlertWatch(), null);
+    // Moved on without a new page: __NEXT_DATA__ still tells about bikes.
+    const moved = searchPage('/l/telecommunicatie/#q:nokia|PriceCentsTo:5000', { l1CategoryId: '445' }, { categories }).getAlertWatch();
+    assert.deepEqual(plain(moved.searchParams), { query: 'nokia', attributeRanges: ['PriceCents:null:5000'] });
+    const cleared = searchPage('/q/koga/#PriceCentsTo:5000', { l1CategoryId: '445' }, { categories }).getAlertWatch();
+    assert.deepEqual(plain(cleared.searchParams), { query: 'koga', attributeRanges: ['PriceCents:null:5000'] });
+});
+
+/** The extension with a browser's storage, and a server that answers with what `server` says. */
+function device(stored, server) {
+    const content = load(['content/add-ons.js', 'content/shared.js', 'content/storage.js', 'content/settings-transfer.js', 'content/alerts.js'], {
+        chrome: { runtime: { sendMessage: async () => ({ granted: true }) }, storage: { local: {
             get: (_, done) => done({ ...stored }),
             set: (items, done) => { Object.assign(stored, items); done?.(); },
             remove: (keys, done) => { [keys].flat().forEach(key => delete stored[key]); done?.(); }
-        } } }
+        } } },
+        fetch: async (url, options) => {
+            const { status = 200, body } = await server(url, options);
+            return { ok: status < 400, status, json: async () => body };
+        }
     });
-    const calls = [];
     content.CLEANPLAATS_ALERTS_SYNC_DELAY_MS = 0;
-    content.alertsApiFetch = async path => { calls.push(path); return {}; };
-    const save = async () => {
+    content.applySettingsFromOtherTab = settings => Object.assign(content.CLEANPLAATS.settings, JSON.parse(settings));
+    content.showBubbleNotification = () => {};
+    content.refreshAlertsPanel = content.refreshAlertsAccountLine = content.persistDarkModePreference = () => {};
+    content.window.localStorage = { getItem: () => null, setItem() {} };
+    content.save = async () => {
         content.scheduleAlertFiltersSync();
         await new Promise(resolve => setTimeout(resolve, 10));
-        return calls.length;
     };
+    return content;
+}
 
-    assert.equal(await save(), 0, 'nothing leaves the browser without a login');
-    await content.storeAlertsToken('token', 'jan@example.com');
-    assert.equal(await save(), 1);
-    assert.equal(await save(), 1);
+test('a device says what it hid, takes over the rest once, and never wipes the lists', async () => {
+    const sent = [];
+    let filters = { blacklistedSellers: ['Demi', { id: '12', name: 'Handel' }], blockedListings: [{ id: 'm1' }] };
+    const phone = device({}, (path, { body }) => {
+        const change = JSON.parse(body);
+        sent.push(change);
+        filters = { ...filters, blacklistedTerms: [...(filters.blacklistedTerms || []), ...change.add.blacklistedTerms] };
+        return { body: { filters, maxEntriesPerList: 500 } };
+    });
+    const { settings } = phone.CLEANPLAATS;
+
+    await phone.save();
+    assert.equal(sent.length, 0, 'nothing leaves the browser without a login');
+    settings.blacklistedTerms.push('defect');
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    assert.deepEqual([sent.length, sent[0].add.blacklistedTerms, sent[0].remove.blacklistedSellers], [1, ['defect'], []]);
+    assert.deepEqual(plain(settings.blacklistedSellers), [{ id: '', name: 'Demi' }, { id: '12', name: 'Handel' }]);
+    assert.deepEqual(plain(settings.blockedListings), [{ id: 'm1', title: 'm1' }]);
+    await phone.save();
+    assert.equal(sent.length, 1, 'only when something changed');
+
+    settings.blacklistedSellers.pop();
+    settings.blacklistedTerms.push('gezocht');
+    await phone.save();
+    assert.deepEqual([sent[1].add.blacklistedTerms, sent[1].add.blacklistedSellers, sent[1].remove.blacklistedSellers], [['gezocht'], [], ['id:12']]);
+    assert.equal(settings.blacklistedSellers.length, 1, 'what was taken back here stays that way');
+});
+
+test('nothing is sent after logging out', async () => {
+    const sent = [];
+    const content = device({}, path => { sent.push(path); return { body: { filters: {}, maxEntriesPerList: 500 } }; });
+    await content.storeAlertsToken('token');
     content.CLEANPLAATS.settings.blacklistedTerms.push('defect');
-    assert.equal(await save(), 2);
-    // Another account has none of it yet.
-    await content.storeAlertsToken('other', 'piet@example.com');
-    assert.equal(await save(), 3);
+    content.scheduleAlertFiltersSync();
+    content.logOutOfAlerts();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(sent, ['/api/auth/logout']);
+});
+
+test('the refused login of an old tab leaves a newer one alone', async () => {
+    const stored = {};
+    const tab = device(stored, () => ({ status: 401, body: {} }));
+    await tab.storeAlertsToken('old');
+    stored.cleanplaatsAlertsToken = 'new';
+    await assert.rejects(tab.alertsApiFetch('/api/me'));
+    assert.deepEqual([stored.cleanplaatsAlertsToken, tab.cleanplaatsAlertsRuntime.token], ['new', 'new']);
+    await assert.rejects(tab.alertsApiFetch('/api/me'));
+    await new Promise(resolve => setTimeout(resolve));
+    assert.deepEqual([stored.cleanplaatsAlertsToken, tab.cleanplaatsAlertsRuntime.token], [undefined, '']);
 });

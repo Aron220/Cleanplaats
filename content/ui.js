@@ -47,7 +47,7 @@ function wireAlertsPromo(root) {
     const promo = root.querySelector('#cleanplaats-alerts-promo');
     if (promo) {
         Object.assign(promo, { target: '_blank', rel: 'noopener' });
-        promo.addEventListener('click', markAlertsSeen);
+        promo.addEventListener('click', askAlertsSummaryAgain);
     }
     runAddOns('decorate', root);
 }
@@ -107,20 +107,20 @@ function wireAlertsWatch(root) {
 function refreshAlertsAccountLine() {
     const line = document.getElementById('cleanplaats-alerts-account');
     if (!line) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    if (cleanplaatsAlertsRuntime.token) {
-        // Who it is comes with the first answer of the server.
-        if (!cleanplaatsAlertsRuntime.email) return line.replaceChildren();
-        button.textContent = ALERTS_TEXT.logout;
-        button.addEventListener('click', logOutOfAlerts);
-        line.replaceChildren(ALERTS_TEXT.loggedIn(cleanplaatsAlertsRuntime.email), ' ', button);
-        return;
-    }
-    const [login, why] = ALERTS_TEXT.loginLine;
-    button.textContent = login;
-    button.addEventListener('click', showAlertsModal);
-    line.replaceChildren(button, why);
+    const button = (text, action) => {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.textContent = text;
+        element.addEventListener('click', action);
+        return element;
+    };
+    // Not with which address: the site can read everything on its own page.
+    const { token, consentMissing } = cleanplaatsAlertsRuntime;
+    const [action, why] = token ? ALERTS_TEXT.consentLine : ALERTS_TEXT.loginLine;
+    line.replaceChildren(
+        ...(token && !consentMissing ? [ALERTS_TEXT.loggedIn] : [button(action, showAlertsModal), why]),
+        ...(token ? [' ', button(ALERTS_TEXT.logout, logOutOfAlerts)] : [])
+    );
 }
 
 function refreshAlertsPanel() {
