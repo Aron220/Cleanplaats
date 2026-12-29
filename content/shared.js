@@ -1391,6 +1391,7 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
             'Bekijk met één klik welke advertenties op een pagina zijn verborgen, en waarom.',
             'Je zoekopdrachten beheer je voortaan op cleanplaats.com. Je opent ze vanuit het paneel.',
             'Log je in op een ander apparaat, dan neemt dat je geblokkeerde verkopers, woorden en advertenties over.',
+            '50 of 100 resultaten per pagina werkt weer goed. Vaak kreeg je er maar 30.',
             'Geblokkeerde woorden en de verkoper-check werken nauwkeuriger.'
         ],
         note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
@@ -1616,6 +1617,7 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
             'Voyez en un clic quelles annonces d’une page sont masquées, et pourquoi.',
             'Vos recherches se gèrent désormais sur cleanplaats.com. Vous les ouvrez depuis le panneau.',
             'Si vous vous connectez sur un autre appareil, il reprend vos vendeurs, termes et annonces masqués.',
+            'L’affichage de 50 ou 100 résultats par page fonctionne à nouveau. Souvent, vous n’en aviez que 30.',
             'Les termes masqués et la vérification du vendeur sont plus précis.'
         ],
         note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
