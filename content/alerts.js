@@ -67,6 +67,7 @@ var cleanplaatsAlertsRuntime = {
     consentWatcher: null,
     summaryLoading: false,
     syncTimer: null,
+    syncing: null,
     // The address the watch card was last drawn for.
     watchedHref: ''
 };
@@ -587,7 +588,7 @@ function withServerFilters(filters, stored) {
  * first time after logging in, what the server has is added here as well, so
  * that whoever hid it can see it and take it back on any device.
  */
-function syncAlertFilters() {
+function sendAlertFilters() {
     const token = cleanplaatsAlertsRuntime.token;
     if (!token) return Promise.resolve();
 
@@ -648,6 +649,12 @@ function syncAlertFilters() {
             warnAlertFiltersSize(ALERTS_TEXT.filtersTooLargeToast);
         });
     });
+}
+
+/** One after the other: each says what changed since the one before it. */
+function syncAlertFilters() {
+    cleanplaatsAlertsRuntime.syncing = Promise.resolve(cleanplaatsAlertsRuntime.syncing).then(sendAlertFilters, sendAlertFilters);
+    return cleanplaatsAlertsRuntime.syncing;
 }
 
 function warnAlertFiltersSize(message) {

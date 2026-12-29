@@ -190,6 +190,28 @@ test('a word added while the lists are on their way goes along the next time, an
     assert.equal(sent.length, 2, 'only when something changed');
 });
 
+test('a word taken back and added again during a slow request is on the server in the end', async () => {
+    let terms = [];
+    let slow = 0;
+    const phone = device({}, async (path, { body }) => {
+        await new Promise(resolve => setTimeout(resolve, slow));
+        const { add, remove } = JSON.parse(body);
+        terms = [...terms.filter(term => !remove.blacklistedTerms.includes(term)), ...add.blacklistedTerms];
+        return { body: { filters: { blacklistedTerms: [...terms] }, maxEntriesPerList: 500 } };
+    });
+    const { settings } = phone.CLEANPLAATS;
+    settings.blacklistedTerms.push('defect');
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    slow = 30;
+    settings.blacklistedTerms.pop();
+    await phone.save();
+    settings.blacklistedTerms.push('defect');
+    await phone.save();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(terms, ['defect']);
+});
+
 test('nothing is sent after logging out', async () => {
     const sent = [];
     const content = device({}, path => { sent.push(path); return { body: { filters: {}, maxEntriesPerList: 500 } }; });
