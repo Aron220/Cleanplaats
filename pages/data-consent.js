@@ -54,8 +54,9 @@ function closeSelf() {
 }
 
 button.addEventListener('click', () => {
-    const wanted = browserAPI.runtime.getManifest()
-        .browser_specific_settings?.gecko?.data_collection_permissions?.optional || [];
+    // The same types as in background/messages.js: what zoekopdrachten needs.
+    const wanted = (browserAPI.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional || [])
+        .filter(type => ['personallyIdentifyingInfo', 'searchTerms'].includes(type));
 
     button.disabled = true;
     // Called straight from the click, before anything else is awaited: Firefox
