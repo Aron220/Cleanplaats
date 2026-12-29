@@ -451,7 +451,16 @@ function injectBlacklistButtons() {
 
     const panelText = getPanelLocaleText();
     indexApiListingsFromNextData();
-    document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR).forEach(listing => {
+    // First look at every card, then change them. Asking what is visible after
+    // each change makes the browser lay out the whole page again, a card at a
+    // time: with 100 results that froze the page for seconds.
+    const cards = [...document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR)].map(listing => {
+        const carSellerElement = getVisibleMatch(listing, '.hz-Listing-sellerName, .hz-Listing-sellerName-new');
+        const sellerNameEl = carSellerElement ? null : getVisibleMatch(listing, '.hz-Listing-seller-name, .hz-Listing-seller-name-new');
+        const stackedContent = window.innerWidth < 700 ? getListingContentWrapper(listing) : null;
+        return { listing, carSellerElement, sellerNameEl, stackedContent, stacks: listingLayoutStacksChildren(stackedContent) };
+    });
+    cards.forEach(({ listing, carSellerElement, sellerNameEl, stackedContent, stacks }) => {
         const oldBtn = listing.querySelector('.cleanplaats-blacklist-btn-row');
         const oldTopRight = listing.querySelector('.cleanplaats-seller-topright-mobile');
         const oldInlineBtn = listing.querySelector('.cleanplaats-inline-btn');
@@ -460,19 +469,14 @@ function injectBlacklistButtons() {
         let sellerElement = null;
         let isCarAdvert = false;
 
-        const carSellerElement = getVisibleMatch(listing, '.hz-Listing-sellerName, .hz-Listing-sellerName-new');
         if (carSellerElement) {
             sellerName = carSellerElement.textContent.trim();
             sellerElement = carSellerElement;
             isCarAdvert = true;
-        } else {
-            const sellerNameEl = getVisibleMatch(listing, '.hz-Listing-seller-name, .hz-Listing-seller-name-new');
-            if (sellerNameEl) {
-                sellerName = sellerNameEl.textContent.trim();
-                const sellerLink = sellerNameEl.closest('a');
-                sellerElement = sellerLink ? (sellerLink.parentElement || sellerLink) : sellerNameEl;
-                isCarAdvert = false;
-            }
+        } else if (sellerNameEl) {
+            sellerName = sellerNameEl.textContent.trim();
+            const sellerLink = sellerNameEl.closest('a');
+            sellerElement = sellerLink ? (sellerLink.parentElement || sellerLink) : sellerNameEl;
         }
 
         if (sellerName) {
@@ -488,9 +492,7 @@ function injectBlacklistButtons() {
             return;
         }
 
-        const stackedContent = window.innerWidth < 700 ? getListingContentWrapper(listing) : null;
-
-        if (listingLayoutStacksChildren(stackedContent)) {
+        if (stacks) {
             if (oldTopRight && oldTopRight.dataset.cleanplaatsSellerName === sellerName) {
                 return;
             }

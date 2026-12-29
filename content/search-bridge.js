@@ -283,7 +283,8 @@
     const CHUNK_MARKER = ['part', '1'];
     const CHUNK_TIMEOUT_MS = 8000;
 
-    function fetchChunk(requestUrl, start) {
+    /** Its listings, or null when they are not the ones asked for. */
+    function fetchChunk(requestUrl, start, signal) {
         const chunkUrl = new URL(requestUrl, location.origin);
         chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
         chunkUrl.searchParams.set('offset', String(start));
@@ -291,15 +292,21 @@
         chunkUrl.searchParams.append(...CHUNK_MARKER);
         return originalFetch(chunkUrl.href, {
             credentials: 'same-origin',
-            signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS)
+            signal: signal && AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(CHUNK_TIMEOUT_MS)]) : AbortSignal.timeout(CHUNK_TIMEOUT_MS)
         })
             .then(response => response.ok ? response.json() : null)
-            .then(chunk => ({ start, listings: Array.isArray(chunk?.listings) ? chunk.listings : [] }))
-            .catch(() => ({ start, listings: [] }));
+            .then(chunk => {
+                // Right after an update the old limit rule can still be there, and
+                // then this answer holds another part of the results.
+                const { limit, offset } = chunk?.searchRequest?.pagination || {};
+                const isAsked = Number(limit) === SITE_PAGE_SIZE && Number(offset) === start;
+                return { start, listings: isAsked && Array.isArray(chunk.listings) ? chunk.listings : null };
+            })
+            .catch(() => ({ start, listings: null }));
     }
 
     // The same answer with the missing ads added, or null when there are none.
-    async function fillShortPage(requestUrl, data) {
+    async function fillShortPage(requestUrl, data, signal) {
         // The limit rule may have raised the limit after the site asked, so the
         // server's echo of the request it answered decides, not the URL.
         const listings = Array.isArray(data?.listings) ? data.listings : [];
@@ -314,12 +321,15 @@
         for (let start = Math.floor(offset / SITE_PAGE_SIZE) * SITE_PAGE_SIZE; start < end; start += SITE_PAGE_SIZE) {
             starts.push(start);
         }
-        const chunks = await Promise.all(starts.map(start => fetchChunk(requestUrl, start)));
+        const chunks = await Promise.all(starts.map(start => fetchChunk(requestUrl, start, signal)));
 
         // Now and then a chunk is an ad short or repeats a paid one. That costs
         // the page that one ad, not everything after it.
         const merged = new Map();
-        chunks.forEach(chunk => chunk.listings.forEach((listing, index) => {
+        // With a chunk missing, what the site did get goes first: that is the top
+        // of the page, and it may be just what is missing.
+        if (chunks.some(chunk => !chunk.listings)) listings.forEach(listing => merged.set(listing?.itemId, listing));
+        chunks.forEach(chunk => chunk.listings?.forEach((listing, index) => {
             const position = chunk.start + index;
             if (position < offset || position >= end || !listing?.itemId) return;
             if (!merged.has(listing.itemId)) merged.set(listing.itemId, listing);
@@ -367,8 +377,9 @@
                 try {
                     if (response.ok && response.status !== 204) {
                         const data = await response.clone().json();
-                        const filled = await fillShortPage(url, data);
-                        postSearchData(filled || data);
+                        const filled = signal?.aborted ? null : await fillShortPage(url, data, signal);
+                        // Of a search the site has left, nobody needs the ads.
+                        if (!signal?.aborted) postSearchData(filled || data);
                         if (filled) {
                             result = new Response(JSON.stringify(filled), {
                                 status: response.status,
