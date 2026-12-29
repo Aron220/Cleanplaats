@@ -188,3 +188,50 @@ test('the refused login of an old tab leaves a newer one alone', async () => {
     await new Promise(resolve => setTimeout(resolve));
     assert.deepEqual([stored.cleanplaatsAlertsToken, tab.cleanplaatsAlertsRuntime.token], [undefined, '']);
 });
+
+function adPage() {
+    const content = load(['content/shared.js', 'content/seller-verification.js']);
+    const seller = id => ({ id, name: `Seller ${id}`, showVerifications: true });
+    const visit = (ad, configAd = ad) => {
+        content.window.location = content.location = new URL(`https://www.marktplaats.nl/v/fietsen/m${ad}-fiets`);
+        content.document.querySelectorAll = () => [{ textContent: `window.__CONFIG__ = ${JSON.stringify({ listing: { itemId: `m${configAd}`, seller: seller(configAd) } })};` }];
+        content.CLEANPLAATS.runtime.sellerVerification = { key: '', status: 'idle', profile: null };
+        return content.maybeShowSellerVerificationPanel();
+    };
+    content.document.querySelector = () => ({});
+    content.CLEANPLAATS.settings.sellerVerificationPanelEnabled = true;
+
+    const page = { visit, answers: {}, shown: null };
+    content.fetchSellerVerification = id => new Promise(resolve => { page.answers[id] = resolve; });
+    content.buildSellerVerificationMarkup = profile => profile.of;
+    content.mountSellerVerificationPanel = markup => { page.shown = markup; };
+    content.removeSellerVerificationPanel = () => { page.shown = null; };
+    return page;
+}
+
+test('the checks of one seller never appear with the ad of another', async () => {
+    const page = adPage();
+    const first = page.visit(1);
+    const second = page.visit(2);
+    page.answers[1]({ of: 'seller 1', bankAccount: true });
+    await first;
+    assert.equal(page.shown, null);
+
+    page.answers[2]({ of: 'seller 2', bankAccount: false });
+    await second;
+    assert.equal(page.shown, 'seller 2');
+
+    // Nor while the answer for the next one is still on its way.
+    const third = page.visit(3);
+    assert.equal(page.shown, null);
+    page.answers[3]({ of: 'seller 3', bankAccount: true });
+    await third;
+    assert.equal(page.shown, 'seller 3');
+});
+
+test('a page that still describes the previous ad says nothing about this seller', async () => {
+    const page = adPage();
+    page.visit(2, 1);
+    assert.equal(page.shown, null);
+    assert.deepEqual(page.answers, {});
+});
