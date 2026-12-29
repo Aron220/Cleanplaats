@@ -941,22 +941,15 @@ function getPanelLocaleText() {
             welcomeToast: removed => (removed > 0 ? `Cleanplaats est actif (${removed} éléments masqués)` : 'Cleanplaats est actif'),
             donationNudgeText: count => `Vous avez déjà filtré ${count} fois avec Cleanplaats 🎉 Si cela vous fait gagner du temps, pensez à faire un petit don.`,
             donationNudgeDismiss: 'Peut-être plus tard',
-            // The rest of the alerts copy lives in content/alerts.js
-            // (ALERTS_TEXT_FR). These are the strings the panel itself shows,
-            // so they have to be here alongside the other panel text.
-            alertsManageButton: 'Recherches',
-            alertsPromoNewBadge: 'NOUVEAU',
-            alertsPromoIntroText: 'Laissez Cleanplaats chercher pour vous. Vous recevez un message dès qu’une nouvelle annonce apparaît, même navigateur fermé.',
-            alertsPromoIntroStart: 'Montrez-moi comment',
-            alertsPromoIntroLater: 'Plus tard',
-            alertsEmailInviteText: 'Vos notifications peuvent maintenant aussi arriver par e-mail.',
-            alertsEmailInviteOn: 'Activer',
-            alertsPromoTagline: 'Le premier sur une nouvelle annonce',
+            // The other strings about searches are in content/alerts.js.
+            alertsManageButton: 'Mes recherches',
+            alertsPromoWebsite: 'Sur cleanplaats.com',
             alertsPromoNoAlerts: 'Aucune pour l’instant',
+            alertsPromoStopped: 'À l’arrêt',
             alertsPromoActiveCount: n => `${n} active${n === 1 ? '' : 's'}`,
             alertsPromoNewMatches: n => `${n} nouvelle${n === 1 ? '' : 's'}`,
-            alertsPromoAriaLabel: 'Ouvrir les recherches',
-            alertsPromoAriaLabelWithNew: n => `Ouvrir les recherches, ${n} nouvelle${n === 1 ? '' : 's'} annonce${n === 1 ? '' : 's'} trouvée${n === 1 ? '' : 's'}`
+            alertsPromoAriaLabel: 'Ouvrir mes recherches sur cleanplaats.com',
+            alertsPromoAriaLabelWithNew: n => `Ouvrir mes recherches sur cleanplaats.com, ${n} nouvelle${n === 1 ? '' : 's'} annonce${n === 1 ? '' : 's'} trouvée${n === 1 ? '' : 's'}`
         };
     }
 
@@ -1210,26 +1203,15 @@ function getPanelLocaleText() {
         blockSellerConfirm: sellerName => `Wil je alle advertenties van ${sellerName} verbergen?`,
         panelToggleAriaLabel: 'Paneel inklappen of uitklappen',
         welcomeToast: removed => (removed > 0 ? `Cleanplaats is actief (${removed} items verborgen)` : 'Cleanplaats is actief'),
-        // Other alert strings live in content/alerts.js, which carries a Dutch
-        // and a French table (ALERTS_TEXT_NL / ALERTS_TEXT_FR) and picks by the
-        // same locale check this function uses.
-        alertsManageButton: 'Zoekopdrachten',
-        alertsPromoNewBadge: 'NIEUW',
-        alertsPromoIntroText: 'Laat Cleanplaats voor je zoeken. Je krijgt een bericht zodra er een nieuwe advertentie verschijnt, ook als je browser dicht is.',
-        alertsPromoIntroStart: 'Laat me zien hoe',
-        alertsPromoIntroLater: 'Later',
-        alertsEmailInviteText: 'Meldingen kunnen nu ook per e-mail.',
-        alertsEmailInviteOn: 'Zet aan',
-        alertsPromoTagline: 'Als eerste bij een nieuwe advertentie',
-        // One word throughout the feature: a "zoekopdracht" is the saved search
-        // you switch on, a "melding" is only the message it sends.
+        // The other strings about searches are in content/alerts.js.
+        alertsManageButton: 'Mijn zoekopdrachten',
+        alertsPromoWebsite: 'Bekijk ze op cleanplaats.com',
         alertsPromoNoAlerts: 'Nog niets ingesteld',
+        alertsPromoStopped: 'Er loopt nu niets',
         alertsPromoActiveCount: n => `${n} actief`,
-        // Bare number: at 280px the panel has no room for a worded pill without
-        // truncating the title. The aria-label carries the meaning.
         alertsPromoNewMatches: n => `${n} nieuw`,
-        alertsPromoAriaLabel: 'Zoekopdrachten openen',
-        alertsPromoAriaLabelWithNew: n => `Zoekopdrachten openen, ${n} nieuwe advertentie${n === 1 ? '' : 's'} gevonden`
+        alertsPromoAriaLabel: 'Mijn zoekopdrachten openen op cleanplaats.com',
+        alertsPromoAriaLabelWithNew: n => `Mijn zoekopdrachten openen op cleanplaats.com, ${n} nieuwe advertentie${n === 1 ? '' : 's'} gevonden`
     };
 }
 
@@ -1261,16 +1243,9 @@ var CLEANPLAATS = {
         totalActionsCount: 0,
         donationNudgeDismissedAt: 0,
         donationNudgeClickedBmc: false,
-        // Zoekopdrachten entry point. The intro pitch shows until the user acts
-        // on it (either button), after which the card falls back to its compact
-        // form. `alertsSummary` is the last state the modal saw, so the compact
-        // card can say something useful without an API call on every page load.
-        alertsIntroDismissed: false,
-        alertsWalkthroughDone: false,
-        alertsSummary: null,
-        // The invitation to get finds by e-mail: how often it was shown, and
-        // when we last asked the server whether it applies.
-        alertsEmailInvite: { shown: 0, askedAt: 0 }
+        // What the server last said about someone's searches, so the card can
+        // tell without a request on every page. Null without a login.
+        alertsSummary: null
     },
 
     stats: {
@@ -1390,12 +1365,12 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
     '3.1.0': {
         intro: 'Nieuw in deze versie:',
         highlights: [
-            'Meldingen van je zoekopdrachten kunnen nu ook per e-mail. Zet het aan bij Zoekopdrachten > Meldingen. Telegram blijft gewoon werken.',
+            'Je zoekopdrachten staan nu bij elkaar op cleanplaats.com. Vanuit het paneel open je ze, en zet je er een nieuwe klaar.',
+            'Je krijgt je meldingen nu ook per e-mail als je dat op cleanplaats.com aanzet. Telegram blijft gewoon werken.',
             'Premium gratis proberen kan nu ook zonder Telegram.',
             'De filters en verbergknoppen werken weer in de nieuwe weergaven bij auto\'s.',
             'Verborgen verkopers blijven nu ook echt weg op de homepage als je 50 resultaten per pagina gebruikt.',
-            'De donkere modus blijft staan zoals jij hem instelt, ook als je wisselt tussen Marktplaats en 2dehands.',
-            'Aangepaste filters bij een zoekopdracht blijven nu goed bewaard.'
+            'De donkere modus blijft staan zoals jij hem instelt, ook als je wisselt tussen Marktplaats en 2dehands.'
         ],
         note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
     },
@@ -1604,12 +1579,12 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
     '3.1.0': {
         intro: 'Nouveautés de cette version :',
         highlights: [
-            'Les notifications de vos recherches peuvent maintenant aussi arriver par e-mail. Activez-les dans Recherches > Notifications. Telegram continue de fonctionner.',
+            'Vos recherches se trouvent maintenant sur cleanplaats.com. Le panneau les ouvre et y prépare une nouvelle recherche.',
+            'Vos notifications arrivent aussi par e-mail si vous l’activez sur cleanplaats.com. Telegram continue de fonctionner.',
             'L’essai gratuit de Premium est maintenant possible sans Telegram.',
             'Les filtres et les boutons pour masquer fonctionnent à nouveau dans les nouveaux affichages des voitures.',
             'Les vendeurs masqués ne réapparaissent plus sur la page d’accueil quand vous affichez 50 résultats par page.',
-            'Le mode sombre reste comme vous l’avez réglé, même en passant de 2ememain à Marktplaats.',
-            'Les filtres modifiés d’une recherche sont maintenant bien conservés.'
+            'Le mode sombre reste comme vous l’avez réglé, même en passant de 2ememain à Marktplaats.'
         ],
         note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
     },

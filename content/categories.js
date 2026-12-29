@@ -212,13 +212,58 @@ function toCategoryOption(item) {
     return { id: String(item.id), name: String(item.fullName || item.name || item.label || '') };
 }
 
-// The page usually has them already (see readAlertMainCategoriesFromPage); a
+/**
+ * The main categories as the page already carries them, which saves a round
+ * trip. The two page types keep them in different places: a search page in
+ * __NEXT_DATA__, and the home page, which has none, in the header's inline
+ * config. Either way in the language of the site.
+ *
+ * Returns null when neither is readable; the request path fills the list then.
+ */
+function readMainCategoriesFromPage() {
+    try {
+        const nextDataEl = document.getElementById('__NEXT_DATA__');
+        const options = nextDataEl && JSON.parse(nextDataEl.textContent)
+            ?.props?.pageProps?.searchRequestAndResponse?.searchCategoryOptions;
+        // With a category selected the site refills this with that category's
+        // children, so only the parentless entries are main categories.
+        const main = (options || []).filter(item => item.parentId === null || item.parentId === undefined);
+        if (main.length > 1) {
+            return main.map(item => ({ id: item.id, name: item.name || item.fullName, key: item.key || '' }));
+        }
+    } catch (error) {
+        /* A page shape we don't know. The header config below, or the request
+           path, still gets there. */
+    }
+
+    try {
+        const script = [...document.querySelectorAll('script')]
+            .find(node => node.textContent.includes('window.__HEADER_CONFIG__'));
+        if (!script) return null;
+
+        // A plain JSON object literal, read out of the script's text the same
+        // way __NEXT_DATA__ is: a content script cannot reach the page's own
+        // window to read the variable itself.
+        const match = script.textContent.match(/window\.__HEADER_CONFIG__\s*=\s*(\{[\s\S]*?\});/);
+        if (!match) return null;
+
+        const main = (JSON.parse(match[1])?.searchBar?.categoryOptions || [])
+            // Its own "all categories" entry, which this dropdown already has.
+            .filter(item => item.value && item.value !== '0')
+            .map(item => ({ id: item.value, name: item.label, key: '' }));
+        return main.length > 1 ? main : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+// The page usually has them already (see readMainCategoriesFromPage); a
 // search for any word returns them otherwise.
 function loadMainCategories() {
     const tree = CLEANPLAATS.runtime.categoryTree;
     if (tree.main) return Promise.resolve(tree.main);
 
-    const fromPage = typeof readAlertMainCategoriesFromPage === 'function' ? readAlertMainCategoriesFromPage() : null;
+    const fromPage = readMainCategoriesFromPage();
     if (fromPage && fromPage.length > 1) {
         tree.main = fromPage.map(toCategoryOption);
         return Promise.resolve(tree.main);
@@ -315,8 +360,7 @@ var CLEANPLAATS_PANEL_MODAL_IDS = [
     'cleanplaats-blacklist-modal',
     'cleanplaats-terms-modal',
     'cleanplaats-blocked-listings-modal',
-    'cleanplaats-categories-modal',
-    'cleanplaats-alerts-modal'
+    'cleanplaats-categories-modal'
 ];
 
 function hideOtherPanelModals(keepId) {

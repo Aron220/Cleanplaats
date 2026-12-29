@@ -941,10 +941,12 @@ function getNextDataQuery() {
             delete result.l2CategoryIds;
             // The facets go with it. They were read off the same snapshot, and
             // that snapshot is the one thing we already know is out of date —
-            // keeping half of it would describe a search that never existed.
+            // keeping half of it would describe a search that never existed. What
+            // stands behind the # is of the search on screen, and stays.
             delete result.attributesById;
             delete result.attributesByKey;
             delete result.attributeRanges;
+            Object.assign(result, readSearchFilters(null));
         }
 
         return result;

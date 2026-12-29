@@ -19,45 +19,6 @@ function load(files, globals = {}) {
 
 const plain = value => JSON.parse(JSON.stringify(value));
 
-test('a trial user who comes back without paying is not told Premium was bought', async () => {
-    const content = load(['content/shared.js', 'content/alerts.js']);
-    content.document.getElementById = () => ({});
-    const toasts = [];
-    content.showBubbleNotification = message => toasts.push(message);
-    content.loadAlertsDashboard = () => {};
-    content.alertsApiFetch = async () => content.me;
-    const watch = content.watchForAlertsPremium();
-
-    content.me = { tier: 'premium', subscription: { trial: true, granted: true } };
-    assert.equal(await watch.check(true), false);
-    assert.equal(toasts.length, 0);
-
-    content.me = { tier: 'premium', subscription: { trial: false, granted: false } };
-    assert.equal(await watch.check(true), true);
-    assert.equal(toasts.length, 1);
-});
-
-test('a saved ad-type filter survives re-rendering the list', async () => {
-    const content = load(['content/shared.js', 'content/alerts.js']);
-    const keys = plain(content.ALERT_FILTER_DEFS.map(def => def.key));
-    const alert = { id: 7, filters_json: JSON.stringify(Object.fromEntries(keys.map(key => [key, false]))) };
-    content.cleanplaatsAlertsRuntime.cachedAlerts = [alert];
-    content.alertsApiFetch = async () => ({ ok: true });
-
-    const block = { querySelector: () => null, querySelectorAll: () => boxes };
-    const boxes = keys.map(key => ({
-        checked: true, dataset: { alertId: '7', filterKey: key }, closest: () => block,
-        addEventListener(_, handler) { this.change = handler; }
-    }));
-    content.wireAlertFilterControls({ querySelectorAll: selector => (selector.includes('checkbox') ? boxes : []) });
-
-    boxes[0].checked = false;
-    boxes[0].change();
-    await new Promise(resolve => setTimeout(resolve));
-
-    assert.equal(content.parseAlertFilters(alert)[keys[0]], true);
-});
-
 test('opening another site does not bring back its old dark mode', async () => {
     const saved = { darkMode: true };
     const content = load(['content/shared.js', 'content/storage.js'], {
@@ -96,27 +57,136 @@ for (const resultsPerPage of [30, 50, 100]) {
     });
 }
 
-test('a trial needs e-mail or Telegram, and turns e-mail on where neither is', async () => {
-    const content = load(['content/shared.js', 'content/alerts.js']);
-    const me = { tier: 'free', emailAvailable: true, emailAlerts: false, emailSuppressed: false, telegramLinked: false, plans: { premium: { trialDays: 7, trialAvailable: true } } };
-    const action = change => content.buildAlertsTrialButtonHtml({ ...me, ...change }).match(/data-billing="([^"]+)"/)[1];
+/** A search page as the site makes it, with the given search in it. */
+function searchPage(path, query, searchRequest = {}) {
+    const location = new URL(path, 'https://www.marktplaats.nl');
+    const nextData = JSON.stringify({ query, props: { pageProps: { searchRequestAndResponse: { searchRequest } } } });
+    const content = load(['content/add-ons.js', 'content/shared.js', 'content/cleanup.js', 'content/alerts.js'], {
+        window: { addEventListener() {}, removeEventListener() {}, location }, location
+    });
+    content.document.getElementById = id => (id === '__NEXT_DATA__' ? { textContent: nextData } : null);
+    return content;
+}
 
-    assert.equal(action({}), 'trial-email');
-    assert.equal(action({ emailAlerts: true }), 'trial');
-    assert.equal(action({ telegramLinked: true }), 'trial');
-    assert.equal(action({ emailAlerts: true, emailSuppressed: true }), 'trial-link');
-    assert.equal(action({ emailAvailable: false }), 'trial-link');
+const categories = {
+    l1Category: { id: 445, key: 'fietsen-en-brommers', fullName: 'Fietsen en Brommers' },
+    l2Categories: [{ id: 464, key: 'fietsen-racefietsen', fullName: 'Fietsen | Racefietsen' }]
+};
 
-    const calls = [];
+test('the website gets the whole search, behind the #', () => {
+    const content = searchPage('/l/fietsen-en-brommers/fietsen-racefietsen/#q:koga|f:14055|PriceCentsTo:40000|postcode:3511AB|distanceMeters:25000',
+        { l1CategoryId: '445', l2CategoryIds: ['464'] }, { categories });
+    content.CLEANPLAATS.settings.removeReservedListings = true;
+
+    const watch = content.getAlertWatch();
+    assert.equal(watch.name, 'koga');
+    assert.equal(watch.about, 'Tot €\u00a0400, binnen 25 km van 3511AB, in Fietsen, Racefietsen, met 1 extra filter');
+
+    const link = new URL(content.getAlertWebsiteLink(watch.searchParams));
+    assert.equal(link.origin + link.pathname + link.search, 'https://www.cleanplaats.com/volgen');
+    assert.deepEqual(JSON.parse(decodeURIComponent(link.hash.slice(1))), {
+        v: 1,
+        site: 'marktplaats',
+        searchParams: {
+            query: 'koga', l1CategoryId: '445', l2CategoryId: '464', postcode: '3511AB', distanceMeters: '25000',
+            attributesById: ['14055'], attributeRanges: ['PriceCents:null:40000']
+        },
+        filters: { removeDagtoppers: true, removeReservedListings: true, removeOpvalStickers: true }
+    });
+});
+
+test('there is nothing to watch without a search, or on a whole main category', () => {
+    const main = { categories: { l1Category: categories.l1Category } };
+    assert.equal(searchPage('/', {}).getAlertWatch(), null);
+    assert.equal(searchPage('/l/fietsen-en-brommers/', { l1CategoryId: '445' }, main).getAlertWatch(), null);
+    const cheap = searchPage('/l/fietsen-en-brommers/#PriceCentsTo:5000', { l1CategoryId: '445' }, main).getAlertWatch();
+    assert.deepEqual([cheap.name, cheap.about], ['Fietsen en Brommers', 'Tot €\u00a050']);
+});
+
+test('a shop is not offered, and the price behind the # survives another category', () => {
+    assert.equal(searchPage('/u/fietsenwinkel/123/q/koga/', {}).getAlertWatch(), null);
+    // Moved on without a new page: __NEXT_DATA__ still tells about bikes.
+    const moved = searchPage('/l/telecommunicatie/#q:nokia|PriceCentsTo:5000', { l1CategoryId: '445' }, { categories }).getAlertWatch();
+    assert.deepEqual(plain(moved.searchParams), { query: 'nokia', attributeRanges: ['PriceCents:null:5000'] });
+    const cleared = searchPage('/q/koga/#PriceCentsTo:5000', { l1CategoryId: '445' }, { categories }).getAlertWatch();
+    assert.deepEqual(plain(cleared.searchParams), { query: 'koga', attributeRanges: ['PriceCents:null:5000'] });
+});
+
+/** The extension with a browser's storage, and a server that answers with what `server` says. */
+function device(stored, server) {
+    const content = load(['content/add-ons.js', 'content/shared.js', 'content/storage.js', 'content/settings-transfer.js', 'content/alerts.js'], {
+        chrome: { runtime: { sendMessage: async () => ({ granted: true }) }, storage: { local: {
+            get: (_, done) => done({ ...stored }),
+            set: (items, done) => { Object.assign(stored, items); done?.(); },
+            remove: (keys, done) => { [keys].flat().forEach(key => delete stored[key]); done?.(); }
+        } } },
+        fetch: async (url, options) => {
+            const { status = 200, body } = await server(url, options);
+            return { ok: status < 400, status, json: async () => body };
+        }
+    });
+    content.CLEANPLAATS_ALERTS_SYNC_DELAY_MS = 0;
+    content.applySettingsFromOtherTab = settings => Object.assign(content.CLEANPLAATS.settings, JSON.parse(settings));
     content.showBubbleNotification = () => {};
-    content.loadAlertsDashboard = () => {};
-    content.cleanplaatsAlertsRuntime.me = me;
-    content.alertsApiFetch = async (path, options) => { calls.push(options.method + ' ' + path); };
-    content.startAlertsTrial({ textContent: '' }, true);
-    await new Promise(resolve => setTimeout(resolve));
+    content.refreshAlertsPanel = content.refreshAlertsAccountLine = content.persistDarkModePreference = () => {};
+    content.window.localStorage = { getItem: () => null, setItem() {} };
+    content.save = async () => {
+        content.scheduleAlertFiltersSync();
+        await new Promise(resolve => setTimeout(resolve, 10));
+    };
+    return content;
+}
 
-    assert.deepEqual(calls, ['PATCH /api/me', 'POST /api/billing/trial']);
-    assert.equal(me.emailAlerts, true);
+test('a device says what it hid, takes over the rest once, and never wipes the lists', async () => {
+    const sent = [];
+    let filters = { blacklistedSellers: ['Demi', { id: '12', name: 'Handel' }], blockedListings: [{ id: 'm1' }] };
+    const phone = device({}, (path, { body }) => {
+        const change = JSON.parse(body);
+        sent.push(change);
+        filters = { ...filters, blacklistedTerms: [...(filters.blacklistedTerms || []), ...change.add.blacklistedTerms] };
+        return { body: { filters, maxEntriesPerList: 500 } };
+    });
+    const { settings } = phone.CLEANPLAATS;
+
+    await phone.save();
+    assert.equal(sent.length, 0, 'nothing leaves the browser without a login');
+    settings.blacklistedTerms.push('defect');
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    assert.deepEqual([sent.length, sent[0].add.blacklistedTerms, sent[0].remove.blacklistedSellers], [1, ['defect'], []]);
+    assert.deepEqual(plain(settings.blacklistedSellers), [{ id: '', name: 'Demi' }, { id: '12', name: 'Handel' }]);
+    assert.deepEqual(plain(settings.blockedListings), [{ id: 'm1', title: 'm1' }]);
+    await phone.save();
+    assert.equal(sent.length, 1, 'only when something changed');
+
+    settings.blacklistedSellers.pop();
+    settings.blacklistedTerms.push('gezocht');
+    await phone.save();
+    assert.deepEqual([sent[1].add.blacklistedTerms, sent[1].add.blacklistedSellers, sent[1].remove.blacklistedSellers], [['gezocht'], [], ['id:12']]);
+    assert.equal(settings.blacklistedSellers.length, 1, 'what was taken back here stays that way');
+});
+
+test('nothing is sent after logging out', async () => {
+    const sent = [];
+    const content = device({}, path => { sent.push(path); return { body: { filters: {}, maxEntriesPerList: 500 } }; });
+    await content.storeAlertsToken('token');
+    content.CLEANPLAATS.settings.blacklistedTerms.push('defect');
+    content.scheduleAlertFiltersSync();
+    content.logOutOfAlerts();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(sent, ['/api/auth/logout']);
+});
+
+test('the refused login of an old tab leaves a newer one alone', async () => {
+    const stored = {};
+    const tab = device(stored, () => ({ status: 401, body: {} }));
+    await tab.storeAlertsToken('old');
+    stored.cleanplaatsAlertsToken = 'new';
+    await assert.rejects(tab.alertsApiFetch('/api/me'));
+    assert.deepEqual([stored.cleanplaatsAlertsToken, tab.cleanplaatsAlertsRuntime.token], ['new', 'new']);
+    await assert.rejects(tab.alertsApiFetch('/api/me'));
+    await new Promise(resolve => setTimeout(resolve));
+    assert.deepEqual([stored.cleanplaatsAlertsToken, tab.cleanplaatsAlertsRuntime.token], [undefined, '']);
 });
 
 function adPage() {

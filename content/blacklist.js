@@ -15,8 +15,6 @@ function showTermsModal(triggerButton) {
     if (blacklistModal) blacklistModal.style.display = 'none';
     const blockedListingsModal = document.getElementById('cleanplaats-blocked-listings-modal');
     if (blockedListingsModal) blockedListingsModal.style.display = 'none';
-    const alertsModalFromTerms = document.getElementById('cleanplaats-alerts-modal');
-    if (alertsModalFromTerms) alertsModalFromTerms.style.display = 'none';
     const categoriesModalFromTerms = document.getElementById('cleanplaats-categories-modal');
     if (categoriesModalFromTerms) categoriesModalFromTerms.style.display = 'none';
 
@@ -596,8 +594,6 @@ function showBlacklistModal(triggerButton) {
     if (termsModal) termsModal.style.display = 'none';
     if (descriptionTermsModal) descriptionTermsModal.style.display = 'none';
     if (blockedListingsModal2) blockedListingsModal2.style.display = 'none';
-    const alertsModalFromBlacklist = document.getElementById('cleanplaats-alerts-modal');
-    if (alertsModalFromBlacklist) alertsModalFromBlacklist.style.display = 'none';
     const categoriesModalFromBlacklist = document.getElementById('cleanplaats-categories-modal');
     if (categoriesModalFromBlacklist) categoriesModalFromBlacklist.style.display = 'none';
 
@@ -1032,8 +1028,6 @@ function showBlockedListingsModal(triggerButton) {
     const termsModal = document.getElementById('cleanplaats-terms-modal');
     if (blacklistModal) blacklistModal.style.display = 'none';
     if (termsModal) termsModal.style.display = 'none';
-    const alertsModalFromBlocked = document.getElementById('cleanplaats-alerts-modal');
-    if (alertsModalFromBlocked) alertsModalFromBlocked.style.display = 'none';
     const categoriesModalFromBlocked = document.getElementById('cleanplaats-categories-modal');
     if (categoriesModalFromBlocked) categoriesModalFromBlocked.style.display = 'none';
 
