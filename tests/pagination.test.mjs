@@ -135,7 +135,7 @@ test('only bypass a failed Next.js router for ordinary links within the same res
 // The search API as measured on the live site (December 2026): positions are
 // counted per 30, and one answer holds at most 30 private ads ('m') whatever
 // limit asks for, with web shop ads ('a') on top.
-function searchSite({ ids, path = '/q/desk/', answer = chunk => chunk }) {
+function searchSite({ ids, path = '/q/desk/', answer = chunk => chunk, pagination = null }) {
     const location = new URL('https://www.marktplaats.nl' + path);
     const requests = [];
     const posted = [];
@@ -158,7 +158,7 @@ function searchSite({ ids, path = '/q/desk/', answer = chunk => chunk }) {
             if (part) listings = answer(listings, offset);
             if (!listings) return new Response('', { status: 500 });
             return Response.json({
-                listings, topBlock: [], totalResultCount: ids.length, searchRequest: { pagination: { limit, offset } }
+                listings, topBlock: [], totalResultCount: ids.length, searchRequest: { pagination: part && pagination ? pagination(offset) : { limit, offset } }
             });
         }
     };
@@ -221,10 +221,24 @@ test('the page never gets fewer ads than the site sent', async () => {
     assert.deepEqual(await site.search(100), ids.slice(0, 30));
 });
 
+test('without the first chunk the top of the page stays', async () => {
+    const ids = privateIds(300);
+    const site = searchSite({ ids, answer: (chunk, offset) => offset === 0 ? null : chunk });
+    assert.deepEqual(await site.search(100), ids.slice(0, 100));
+});
+
+test('an answer the old limit rule turned into another page is not used', async () => {
+    const ids = privateIds(300);
+    // Every request comes back as if it asked for 100.
+    const site = searchSite({ ids, path: '/q/desk/p/2/', answer: (_, offset) => ids.slice(Math.floor(offset / 100) * 100).slice(0, 30).map(itemId => ({ itemId })), pagination: offset => ({ limit: 100, offset: Math.floor(offset / 100) * 100 }) });
+    assert.deepEqual(await site.search(100, 30), ids.slice(100, 130));
+});
+
 test('a search the site has given up on is not answered', async () => {
     const controller = new AbortController();
     const site = searchSite({ ids: privateIds(300), answer: chunk => { controller.abort(); return chunk; } });
     await assert.rejects(site.search(100, 0, { signal: controller.signal }), { name: 'AbortError' });
+    assert.deepEqual(site.posted, []);
 });
 
 test('a sort picked on the site is kept while the saved default catches up', () => {

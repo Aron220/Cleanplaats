@@ -67,6 +67,7 @@ var cleanplaatsAlertsRuntime = {
     consentWatcher: null,
     summaryLoading: false,
     syncTimer: null,
+    syncing: null,
     // The address the watch card was last drawn for.
     watchedHref: ''
 };
@@ -472,6 +473,7 @@ function sendAlertsApiRequest(path, options) {
                 // of a failure the server never answered: that one is for logs.
                 error.serverMessage = typeof data.error === 'string' ? data.error : '';
                 error.status = response.status;
+                error.details = data;
                 if (response.status === 401) {
                     error.sessionExpired = true;
                     handleExpiredAlertsSession(token);
@@ -526,17 +528,23 @@ function alertsErrorText(error, fallback = ALERTS_TEXT.errorToast) {
 
 /* ===== What is hidden here stays out of the messages too ===== */
 
+/** A copy: something may be hidden while this is on its way, and that has to go along the next time. */
 function buildAlertFiltersPayload() {
     const s = CLEANPLAATS.settings;
-    return {
+    return structuredClone({
         blacklistedSellers: s.blacklistedSellers || [],
         blacklistedTerms: s.blacklistedTerms || [],
         blacklistedDescriptionTerms: s.blacklistedDescriptionTerms || [],
-        blockedListings: s.blockedListings || [],
+        blockedListings: getBlockedListingIds(s.blockedListings || []),
         removeDagtoppers: Boolean(s.removeDagtoppers),
         removeReservedListings: Boolean(s.removeReservedListings),
         removeOpvalStickers: Boolean(s.removeOpvalStickers)
-    };
+    });
+}
+
+/** The title is only for the list in the panel, so it stays in this browser. */
+function getBlockedListingIds(listings) {
+    return listings.map(({ id }) => ({ id }));
 }
 
 // Said once per page: a list that is too long stays too long until it is shortened.
@@ -580,7 +588,7 @@ function withServerFilters(filters, stored) {
  * first time after logging in, what the server has is added here as well, so
  * that whoever hid it can see it and take it back on any device.
  */
-function syncAlertFilters() {
+function sendAlertFilters() {
     const token = cleanplaatsAlertsRuntime.token;
     if (!token) return Promise.resolve();
 
@@ -610,6 +618,7 @@ function syncAlertFilters() {
             let sent = filters;
             if (!synced?.keys) {
                 sent = withServerFilters(filters, stored);
+                sent.blockedListings = getBlockedListingIds(sent.blockedListings);
                 // Something may have been hidden in the meantime, so onto what is here now.
                 applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, stored)));
                 saveSettings().catch(error => console.error('Cleanplaats: Failed to save filters from the server', error));
@@ -640,6 +649,12 @@ function syncAlertFilters() {
             warnAlertFiltersSize(ALERTS_TEXT.filtersTooLargeToast);
         });
     });
+}
+
+/** One after the other: each says what changed since the one before it. */
+function syncAlertFilters() {
+    cleanplaatsAlertsRuntime.syncing = Promise.resolve(cleanplaatsAlertsRuntime.syncing).then(sendAlertFilters, sendAlertFilters);
+    return cleanplaatsAlertsRuntime.syncing;
 }
 
 function warnAlertFiltersSize(message) {

@@ -851,6 +851,8 @@ function setPeeking(on) {
 function updatePeek() {
     const panelText = getPanelLocaleText();
     const cards = getHiddenCards();
+    // Nothing left to look at, and then the button that stops it is gone too.
+    if (cards.length === 0) CLEANPLAATS.runtime.peeking = false;
     const peeking = isPeeking();
 
     cards.forEach(card => {

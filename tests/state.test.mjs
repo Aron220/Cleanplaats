@@ -6,7 +6,7 @@ import vm from 'node:vm';
 function load(files, globals = {}) {
     const window = { addEventListener() {}, removeEventListener() {}, location: new URL('https://www.marktplaats.nl/') };
     const context = vm.createContext({
-        URL, URLSearchParams, console, setTimeout, clearTimeout, setInterval() {}, clearInterval() {},
+        URL, URLSearchParams, console, setTimeout, clearTimeout, setInterval() {}, clearInterval() {}, structuredClone,
         window, location: window.location, navigator: { userAgent: '' }, chrome: { runtime: {} },
         document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelectorAll: () => [], visibilityState: 'visible' },
         ...globals
@@ -164,6 +164,52 @@ test('a device says what it hid, takes over the rest once, and never wipes the l
     await phone.save();
     assert.deepEqual([sent[1].add.blacklistedTerms, sent[1].add.blacklistedSellers, sent[1].remove.blacklistedSellers], [['gezocht'], [], ['id:12']]);
     assert.equal(settings.blacklistedSellers.length, 1, 'what was taken back here stays that way');
+});
+
+test('a word added while the lists are on their way goes along the next time, and titles stay here', async () => {
+    const sent = [];
+    const stored = { blacklistedTerms: [], blockedListings: [] };
+    const phone = device({}, (path, { body }) => {
+        const change = JSON.parse(body);
+        sent.push(change);
+        if (sent.length === 1) phone.CLEANPLAATS.settings.blacklistedTerms.push('gezocht');
+        stored.blacklistedTerms.push(...change.add.blacklistedTerms);
+        stored.blockedListings.push(...change.add.blockedListings);
+        return { body: { filters: structuredClone(stored), maxEntriesPerList: 500 } };
+    });
+    const { settings } = phone.CLEANPLAATS;
+    settings.blacklistedTerms.push('defect');
+    settings.blockedListings.push({ id: 'm1', title: 'Oude fiets' });
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    await phone.save();
+    assert.deepEqual(sent.map(change => change.add.blacklistedTerms), [['defect'], ['gezocht']]);
+    assert.deepEqual(sent[0].add.blockedListings, [{ id: 'm1' }]);
+    assert.equal(settings.blockedListings[0].title, 'Oude fiets');
+    await phone.save();
+    assert.equal(sent.length, 2, 'only when something changed');
+});
+
+test('a word taken back and added again during a slow request is on the server in the end', async () => {
+    let terms = [];
+    let slow = 0;
+    const phone = device({}, async (path, { body }) => {
+        await new Promise(resolve => setTimeout(resolve, slow));
+        const { add, remove } = JSON.parse(body);
+        terms = [...terms.filter(term => !remove.blacklistedTerms.includes(term)), ...add.blacklistedTerms];
+        return { body: { filters: { blacklistedTerms: [...terms] }, maxEntriesPerList: 500 } };
+    });
+    const { settings } = phone.CLEANPLAATS;
+    settings.blacklistedTerms.push('defect');
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    slow = 30;
+    settings.blacklistedTerms.pop();
+    await phone.save();
+    settings.blacklistedTerms.push('defect');
+    await phone.save();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(terms, ['defect']);
 });
 
 test('nothing is sent after logging out', async () => {

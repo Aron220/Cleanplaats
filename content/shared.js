@@ -1384,15 +1384,27 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.2.0': {
+        intro: 'Nieuw in deze versie:',
+        highlights: [
+            'Het paneel heeft een nieuw uiterlijk, in de stijl van cleanplaats.com.',
+            'Bekijk met één klik welke advertenties op een pagina zijn verborgen, en waarom.',
+            'Je zoekopdrachten beheer je voortaan op cleanplaats.com. Je opent ze vanuit het paneel.',
+            'Log je in op een ander apparaat, dan neemt dat je geblokkeerde verkopers, woorden en advertenties over.',
+            '50 of 100 resultaten per pagina werkt weer goed. Vaak kreeg je er maar 30.',
+            'Geblokkeerde woorden en de verkoper-check werken nauwkeuriger.'
+        ],
+        note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
+    },
     '3.1.0': {
         intro: 'Nieuw in deze versie:',
         highlights: [
-            'Je zoekopdrachten staan nu bij elkaar op cleanplaats.com. Vanuit het paneel open je ze, en zet je er een nieuwe klaar.',
-            'Je krijgt je meldingen nu ook per e-mail als je dat op cleanplaats.com aanzet. Telegram blijft gewoon werken.',
+            'Meldingen van je zoekopdrachten kunnen nu ook per e-mail. Zet het aan bij Zoekopdrachten > Meldingen. Telegram blijft gewoon werken.',
             'Premium gratis proberen kan nu ook zonder Telegram.',
             'De filters en verbergknoppen werken weer in de nieuwe weergaven bij auto\'s.',
             'Verborgen verkopers blijven nu ook echt weg op de homepage als je 50 resultaten per pagina gebruikt.',
-            'De donkere modus blijft staan zoals jij hem instelt, ook als je wisselt tussen Marktplaats en 2dehands.'
+            'De donkere modus blijft staan zoals jij hem instelt, ook als je wisselt tussen Marktplaats en 2dehands.',
+            'Aangepaste filters bij een zoekopdracht blijven nu goed bewaard.'
         ],
         note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
     },
@@ -1598,15 +1610,27 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.2.0': {
+        intro: 'Nouveautés de cette version :',
+        highlights: [
+            'Le panneau a un nouveau look, dans le style de cleanplaats.com.',
+            'Voyez en un clic quelles annonces d’une page sont masquées, et pourquoi.',
+            'Vos recherches se gèrent désormais sur cleanplaats.com. Vous les ouvrez depuis le panneau.',
+            'Si vous vous connectez sur un autre appareil, il reprend vos vendeurs, termes et annonces masqués.',
+            'L’affichage de 50 ou 100 résultats par page fonctionne à nouveau. Souvent, vous n’en aviez que 30.',
+            'Les termes masqués et la vérification du vendeur sont plus précis.'
+        ],
+        note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
+    },
     '3.1.0': {
         intro: 'Nouveautés de cette version :',
         highlights: [
-            'Vos recherches se trouvent maintenant sur cleanplaats.com. Le panneau les ouvre et y prépare une nouvelle recherche.',
-            'Vos notifications arrivent aussi par e-mail si vous l’activez sur cleanplaats.com. Telegram continue de fonctionner.',
+            'Les notifications de vos recherches peuvent maintenant aussi arriver par e-mail. Activez-les dans Recherches > Notifications. Telegram continue de fonctionner.',
             'L’essai gratuit de Premium est maintenant possible sans Telegram.',
             'Les filtres et les boutons pour masquer fonctionnent à nouveau dans les nouveaux affichages des voitures.',
             'Les vendeurs masqués ne réapparaissent plus sur la page d’accueil quand vous affichez 50 résultats par page.',
-            'Le mode sombre reste comme vous l’avez réglé, même en passant de 2ememain à Marktplaats.'
+            'Le mode sombre reste comme vous l’avez réglé, même en passant de 2ememain à Marktplaats.',
+            'Les filtres modifiés d’une recherche sont maintenant bien conservés.'
         ],
         note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
     },

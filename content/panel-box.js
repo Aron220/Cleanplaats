@@ -399,7 +399,7 @@ function setupPanelToggle(panel) {
         if (canToggle) {
             e.preventDefault();
             e.stopPropagation();
-            setPanelCollapsed(!CLEANPLAATS.panelState.isCollapsed);
+            setPanelCollapsed(!isPanelCollapsed);
         }
     });
 }
@@ -417,7 +417,8 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     const { persist = true } = options;
     const panel = document.getElementById('cleanplaats-panel');
     if (!panel || panel.classList.contains('animating')) return;
-    if (CLEANPLAATS.panelState.isCollapsed === targetCollapsed) return;
+    // The panel itself, for another tab can change the saved state.
+    if (panel.classList.contains('collapsed') === targetCollapsed) return;
 
     // What has the focus is about to go: the button that folds it, or the folded
     // panel itself.
