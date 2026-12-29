@@ -739,16 +739,12 @@ function handleCheckboxChange(event) {
         });
 }
 
+// Only applies, never saves: what was just read is already stored, and saving it
+// again could put back what another tab changed since.
 function applySettings() {
-    saveSettings()
-        .then(() => {
-            applyDarkModeToDocument(CLEANPLAATS.settings.darkMode);
-            resetPreviousChanges();
-            performCleanup();
-        })
-        .catch(error => {
-            console.error('Cleanplaats: Failed to apply settings', error);
-        });
+    applyDarkModeToDocument(CLEANPLAATS.settings.darkMode);
+    resetPreviousChanges();
+    performCleanup();
 }
 
 /**

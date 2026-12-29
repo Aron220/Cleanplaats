@@ -103,7 +103,6 @@ function initCleanplaats() {
 
     loadSettings()
         .then(() => {
-            registerSettingsStorageSync();
             applyDarkModeToDocument(CLEANPLAATS.settings.darkMode);
             rememberCurrentListingVisit();
 

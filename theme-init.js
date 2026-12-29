@@ -277,6 +277,7 @@ html.cleanplaats-dark-mode [class*="Skeleton-withAnimation"]::before {
         } catch (e) {}
     }
 
+    window.cleanplaatsApplyStartupTheme = applyDarkMode;
     applyDarkMode(readDarkModePreference());
     applyDefaultSort();
     installListingMask();
