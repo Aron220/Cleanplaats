@@ -21,6 +21,11 @@ var SORT_MODES = {
 };
 
 var API_RULE_ID = 1;
+// Sorted search responses hold at most 30 listings whatever limit asks for, so
+// search-bridge fetches the pages in chunks of 30. Those requests carry this
+// marker and an allow rule keeps the limit redirect from rewriting them.
+var API_CHUNK_RULE_ID = 2;
+var API_CHUNK_MARKER = 'cleanplaatsChunk=1';
 // Seller pages need the limit in the hash before search-bridge computes the
 // offset. The network rule alone would change the limit after that calculation.
 var HASH_URL_PATTERNS = [

@@ -271,6 +271,98 @@
         }
     }
 
+    // With a sort order the search API holds at most 30 listings whatever
+    // limit asks for, though it still starts at the offset. A page of 50 or
+    // 100 would show 30 cards. The page is rebuilt from aligned chunks of 30
+    // (offsets 0, 30, 60, ...): those are consecutive and in sort order, and
+    // unlike the short answer to a bigger limit they do not leave gaps.
+    const CHUNK_PARAM = 'cleanplaatsChunk';
+
+    function fillSortedListings(requestUrl, data) {
+        let parsed;
+        try {
+            parsed = new URL(requestUrl, location.origin);
+        } catch (error) {
+            return null;
+        }
+        if (!parsed.searchParams.get('sortBy') || !parsed.searchParams.get('sortOrder')) return null;
+
+        // The site's own request came in with the limit it asked for; the
+        // network rule may have raised it since. The server echoes the request
+        // it answered in searchRequest, and that limit is the page size here.
+        const listings = Array.isArray(data?.listings) ? data.listings : [];
+        const pagination = data?.searchRequest?.pagination || {};
+        const limit = Number(pagination.limit) || Number(parsed.searchParams.get('limit')) || 0;
+        const offset = Number(pagination.offset) || Number(parsed.searchParams.get('offset')) || 0;
+        if (!(limit > SITE_PAGE_SIZE) || listings.length >= limit) return null;
+
+        const wantedEnd = offset + limit;
+        const total = Number(data?.totalResultCount);
+        const end = Number.isFinite(total) && total > 0 ? Math.min(wantedEnd, total) : wantedEnd;
+        if (offset >= end) return null;
+
+        const chunkStarts = [];
+        for (let position = offset; position < end;) {
+            const chunkStart = Math.floor(position / SITE_PAGE_SIZE) * SITE_PAGE_SIZE;
+            if (!chunkStarts.includes(chunkStart)) chunkStarts.push(chunkStart);
+            position = chunkStart + SITE_PAGE_SIZE;
+        }
+
+        const chunkRequests = chunkStarts.map(start => {
+            const chunkUrl = new URL(requestUrl, location.origin);
+            chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
+            chunkUrl.searchParams.set('offset', String(start));
+            chunkUrl.searchParams.set(CHUNK_PARAM, '1');
+            return originalFetch(chunkUrl.href, { credentials: 'same-origin' })
+                .then(response => response.ok ? response.json() : null)
+                .then(chunk => ({ start, listings: Array.isArray(chunk?.listings) ? chunk.listings : [] }))
+                .catch(() => ({ start, listings: [] }));
+        });
+
+        // The chunk offsets are multiples of 30, so a chunk lists consecutive
+        // positions from its start. Keep only the positions this page needs.
+        return Promise.all(chunkRequests).then(chunks => {
+            const byPosition = new Map();
+            chunks.forEach(chunk => {
+                chunk.listings.forEach((listing, index) => byPosition.set(chunk.start + index, listing));
+            });
+            const merged = [];
+            const seen = new Set();
+            for (let position = offset; position < end && merged.length < limit; position++) {
+                const listing = byPosition.get(position);
+                if (!listing) break;
+                if (listing.itemId && seen.has(listing.itemId)) continue;
+                if (listing.itemId) seen.add(listing.itemId);
+                merged.push(listing);
+            }
+            if (!merged.length) return null;
+            return { ...data, listings: merged };
+        });
+    }
+
+    function postSearchData(data) {
+        const categories = collectCategories(data);
+        if (categories) {
+            lastCategories = categories;
+            postCategories(categories);
+        }
+
+        const listings = collectListings(data);
+        if (!listings.length) return;
+
+        buffered = buffered.concat(listings).slice(-MAX_BUFFERED);
+        post(listings);
+    }
+
+    function isSortedSearchUrl(url) {
+        try {
+            const parsed = new URL(url, location.origin);
+            return Boolean(parsed.searchParams.get('sortBy') && parsed.searchParams.get('sortOrder'));
+        } catch (error) {
+            return false;
+        }
+    }
+
     window.fetch = function (...args) {
         if (typeof args[0] === 'string' && args[0].includes(FEED_PATH)) {
             args[0] = shiftFeedRequest(args[0]);
@@ -282,8 +374,37 @@
 
         const url = getRequestUrl(args[0]);
         const isFeed = url.includes(FEED_PATH);
-        if (!isFeed && !url.includes(SEARCH_PATH)) {
+        const isSearch = !isFeed && url.includes(SEARCH_PATH);
+        if (!isFeed && !isSearch) {
             return responsePromise;
+        }
+
+        // A sorted search may need the missing tail fetched before the page
+        // sees the response. Every failure falls back to the response as it
+        // came in. Other requests keep getting the response right away.
+        if (isSearch && isSortedSearchUrl(url)) {
+            return responsePromise.then(response => {
+                if (!response.ok) return response;
+                return response.clone().json().then(data => {
+                    const filled = fillSortedListings(url, data);
+                    if (!filled) {
+                        postSearchData(data);
+                        return response;
+                    }
+                    return filled.then(merged => {
+                        if (!merged) {
+                            postSearchData(data);
+                            return response;
+                        }
+                        postSearchData(merged);
+                        return new Response(JSON.stringify(merged), {
+                            status: response.status,
+                            statusText: response.statusText,
+                            headers: { 'Content-Type': response.headers.get('content-type') || 'application/json' }
+                        });
+                    });
+                }).catch(() => response);
+            });
         }
 
         // Read a clone so the page gets its response body untouched, and swallow
@@ -300,17 +421,7 @@
                     return;
                 }
 
-                const categories = collectCategories(data);
-                if (categories) {
-                    lastCategories = categories;
-                    postCategories(categories);
-                }
-
-                const listings = collectListings(data);
-                if (!listings.length) return;
-
-                buffered = buffered.concat(listings).slice(-MAX_BUFFERED);
-                post(listings);
+                postSearchData(data);
             }).catch(() => {});
         }, () => {});
 
