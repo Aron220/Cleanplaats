@@ -225,14 +225,20 @@ async function maybeShowSellerVerificationPanel() {
         }
     }
 
+    // What is still there is about the seller of the ad before this one.
+    removeSellerVerificationPanel();
+
     state.key = requestKey;
     state.status = 'pending';
     state.profile = null;
 
     const profile = await fetchSellerVerification(seller.id, seller.name);
 
-    // The user navigated while the request was in flight.
-    if (state.key !== requestKey) return;
+    // The user navigated while the request was in flight. That starts a new state
+    // (see scheduleSellerVerificationCheck), so the old one still has its own key.
+    // The address changes a moment before that, hence the second check.
+    if (CLEANPLAATS.runtime.sellerVerification !== state || state.key !== requestKey) return;
+    if (requestKey !== `${window.location.pathname}|${seller.id}`) return;
 
     // Nothing trustworthy to say. Say nothing: an error box parked next to the
     // contact buttons on every listing is worse than no panel at all.

@@ -590,7 +590,14 @@ function getDetailPageSeller() {
         const script = [...document.querySelectorAll('script:not([src])')]
             .find(node => node.textContent.includes('__CONFIG__'));
 
-        const raw = script ? getConfigListingFromText(script.textContent)?.seller : null;
+        const listing = script ? getConfigListingFromText(script.textContent) : null;
+        // After a step to another ad without a new page, this can still describe
+        // the ad before it. Not remembered, so a later look can find the right one.
+        const pageId = getListingIdFromUrl(window.location.href);
+        const configId = String(listing?.itemId || '').toLowerCase();
+        if (pageId && configId && pageId !== configId) return null;
+
+        const raw = listing?.seller;
 
         if (raw && raw.id) {
             seller = {
