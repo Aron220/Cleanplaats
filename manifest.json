@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Cleanplaats - Marktplaats zonder spam",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "description": "Verberg topadvertenties, bedrijven en reclame op Marktplaats en 2dehands. Blokkeer verkopers en krijg meldingen van nieuw aanbod.",
     "author": "",
     "permissions": [
