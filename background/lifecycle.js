@@ -74,6 +74,22 @@ async function initialize() {
         console.error('Cleanplaats: Error setting up onHistoryStateUpdated listener:', error);
     }
 
+    // Changing the sort or another # option on the site is a fragment-only
+    // history change, which comes in as onReferenceFragmentUpdated and not as
+    // onHistoryStateUpdated. Without this the site's new hash drops our limit
+    // and later pages ask for offset (N-1)*30 again.
+    try {
+        if (browserAPI.webNavigation.onReferenceFragmentUpdated?.hasListener(handleHistoryStateUpdated)) {
+            browserAPI.webNavigation.onReferenceFragmentUpdated.removeListener(handleHistoryStateUpdated);
+        }
+        browserAPI.webNavigation.onReferenceFragmentUpdated?.addListener(handleHistoryStateUpdated, {
+            url: WAKEUP_NAVIGATION_FILTERS
+        });
+        console.log('Cleanplaats: Added webNavigation.onReferenceFragmentUpdated listener with wakeup filters.');
+    } catch (error) {
+        console.error('Cleanplaats: Error setting up onReferenceFragmentUpdated listener:', error);
+    }
+
     // Promise-style storage access works in both Chrome MV3 and Firefox.
     try {
         const result = await browserAPI.storage.local.get(['cleanplaatsSettings']);

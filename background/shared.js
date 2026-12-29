@@ -21,6 +21,12 @@ var SORT_MODES = {
 };
 
 var API_RULE_ID = 1;
+// A search response holds at most 30 ads from private sellers whatever limit asks
+// for, so search-bridge.js and cleanup.js fetch bigger pages 30 at a time. Those
+// requests end in this marker, which the API ignores, and an allow rule keeps the
+// limit redirect from rewriting them.
+var API_CHUNK_RULE_ID = 2;
+var API_CHUNK_MARKER = '&part=1|';
 // Seller pages need the limit in the hash before search-bridge computes the
 // offset. The network rule alone would change the limit after that calculation.
 var HASH_URL_PATTERNS = [
