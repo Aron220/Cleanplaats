@@ -527,17 +527,23 @@ function alertsErrorText(error, fallback = ALERTS_TEXT.errorToast) {
 
 /* ===== What is hidden here stays out of the messages too ===== */
 
+/** A copy: something may be hidden while this is on its way, and that has to go along the next time. */
 function buildAlertFiltersPayload() {
     const s = CLEANPLAATS.settings;
-    return {
+    return structuredClone({
         blacklistedSellers: s.blacklistedSellers || [],
         blacklistedTerms: s.blacklistedTerms || [],
         blacklistedDescriptionTerms: s.blacklistedDescriptionTerms || [],
-        blockedListings: s.blockedListings || [],
+        blockedListings: getBlockedListingIds(s.blockedListings || []),
         removeDagtoppers: Boolean(s.removeDagtoppers),
         removeReservedListings: Boolean(s.removeReservedListings),
         removeOpvalStickers: Boolean(s.removeOpvalStickers)
-    };
+    });
+}
+
+/** The title is only for the list in the panel, so it stays in this browser. */
+function getBlockedListingIds(listings) {
+    return listings.map(({ id }) => ({ id }));
 }
 
 // Said once per page: a list that is too long stays too long until it is shortened.
@@ -611,6 +617,7 @@ function syncAlertFilters() {
             let sent = filters;
             if (!synced?.keys) {
                 sent = withServerFilters(filters, stored);
+                sent.blockedListings = getBlockedListingIds(sent.blockedListings);
                 // Something may have been hidden in the meantime, so onto what is here now.
                 applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, stored)));
                 saveSettings().catch(error => console.error('Cleanplaats: Failed to save filters from the server', error));

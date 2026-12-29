@@ -1390,7 +1390,7 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
             'Het paneel heeft een nieuw uiterlijk, in de stijl van cleanplaats.com.',
             'Bekijk met één klik welke advertenties op een pagina zijn verborgen, en waarom.',
             'Je zoekopdrachten beheer je voortaan op cleanplaats.com. Je opent ze vanuit het paneel.',
-            'Ben je ingelogd, dan blijft wat je verbergt op al je apparaten verborgen.',
+            'Log je in op een ander apparaat, dan neemt dat je geblokkeerde verkopers, woorden en advertenties over.',
             'Geblokkeerde woorden en de verkoper-check werken nauwkeuriger.'
         ],
         note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
@@ -1615,7 +1615,7 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
             'Le panneau a un nouveau look, dans le style de cleanplaats.com.',
             'Voyez en un clic quelles annonces d’une page sont masquées, et pourquoi.',
             'Vos recherches se gèrent désormais sur cleanplaats.com. Vous les ouvrez depuis le panneau.',
-            'Si vous êtes connecté, ce que vous masquez reste masqué sur tous vos appareils.',
+            'Si vous vous connectez sur un autre appareil, il reprend vos vendeurs, termes et annonces masqués.',
             'Les termes masqués et la vérification du vendeur sont plus précis.'
         ],
         note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
