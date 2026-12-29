@@ -246,30 +246,75 @@ function setupGlobalTooltip() {
         tooltip.style.display = 'none';
         document.body.appendChild(tooltip);
     }
+
+    const hide = () => {
+        tooltip.style.opacity = '0';
+        tooltip.style.display = 'none';
+        cleanplaatsTooltipIcon = null;
+    };
+
+    const show = icon => {
+        const text = icon.getAttribute('data-tooltip');
+        if (!text) return;
+        cleanplaatsTooltipIcon = icon;
+        tooltip.textContent = text;
+        tooltip.style.display = 'block';
+        const rect = icon.getBoundingClientRect();
+        const tooltipRect = tooltip.getBoundingClientRect();
+        let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
+        left = Math.max(8, Math.min(left, window.innerWidth - tooltipRect.width - 8));
+        let top = rect.top - tooltipRect.height - 8;
+        if (top < 8) {
+            top = rect.bottom + 8;
+        }
+        tooltip.style.left = left + 'px';
+        tooltip.style.top = top + 'px';
+        tooltip.style.opacity = '1';
+    };
+
     document.querySelectorAll('.cleanplaats-tooltip-icon').forEach(icon => {
-        icon.addEventListener('mouseenter', function () {
-            const text = icon.getAttribute('data-tooltip');
-            if (!text) return;
-            tooltip.textContent = text;
-            tooltip.style.display = 'block';
-            const rect = icon.getBoundingClientRect();
-            const tooltipRect = tooltip.getBoundingClientRect();
-            let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
-            left = Math.max(8, Math.min(left, window.innerWidth - tooltipRect.width - 8));
-            let top = rect.top - tooltipRect.height - 8;
-            if (top < 8) {
-                top = rect.bottom + 8;
-            }
-            tooltip.style.left = left + 'px';
-            tooltip.style.top = top + 'px';
-            tooltip.style.opacity = '1';
+        if (icon.getAttribute('role') === 'button') return;
+        icon.setAttribute('role', 'button');
+        icon.tabIndex = 0;
+        icon.setAttribute('aria-label', icon.getAttribute('data-tooltip') || '');
+        // The ? sits in the label of its switch, whose name would otherwise be
+        // the whole explanation too.
+        const label = icon.closest('label');
+        const name = label?.querySelector('.cleanplaats-option-label-text')?.textContent.trim();
+        if (name) label.control?.setAttribute('aria-label', name);
+
+        // Only a mouse hovers. A finger sends these too, just before its click.
+        icon.addEventListener('pointerenter', event => event.pointerType === 'mouse' && show(icon));
+        icon.addEventListener('pointerleave', event => event.pointerType === 'mouse' && hide());
+        icon.addEventListener('blur', hide);
+        // Not a press on the label, which would turn the switch.
+        icon.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const isHovered = event.pointerType === 'mouse';
+            if (cleanplaatsTooltipIcon === icon && !isHovered) hide();
+            else show(icon);
         });
-        icon.addEventListener('mouseleave', function () {
-            tooltip.style.opacity = '0';
-            tooltip.style.display = 'none';
+        icon.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            icon.click();
         });
     });
+
+    if (cleanplaatsTooltipWired) return;
+    cleanplaatsTooltipWired = true;
+    const hideOutside = event => {
+        if (cleanplaatsTooltipIcon && !cleanplaatsTooltipIcon.contains(event.target)) hide();
+    };
+    document.addEventListener('pointerdown', hideOutside, true);
+    document.addEventListener('scroll', hideOutside, true);
+    document.addEventListener('keydown', event => event.key === 'Escape' && hide(), true);
 }
+
+// The ? whose explanation is showing.
+var cleanplaatsTooltipIcon = null;
+var cleanplaatsTooltipWired = false;
 
 /* ===== Folding, and light or dark ===== */
 
@@ -299,7 +344,33 @@ function syncDarkModeToggle(enabled) {
     toggle.dataset.theme = isEnabled ? 'dark' : 'light';
 }
 
+/**
+ * Folded, the panel is one button. What is in it can't be seen then, so the
+ * keyboard and a screen reader skip it.
+ */
+function syncFoldedPanelButton(panel) {
+    const isFolded = panel.classList.contains('collapsed');
+    panel.querySelectorAll('.cleanplaats-header, .cleanplaats-content').forEach(part => { part.inert = isFolded; });
+    if (!isFolded) {
+        ['role', 'tabindex', 'aria-label', 'aria-expanded'].forEach(name => panel.removeAttribute(name));
+        return;
+    }
+    panel.setAttribute('role', 'button');
+    panel.tabIndex = 0;
+    panel.setAttribute('aria-label', panel.querySelector('#cleanplaats-toggle')?.getAttribute('aria-label') || '');
+    panel.setAttribute('aria-expanded', 'false');
+}
+
 function setupPanelToggle(panel) {
+    syncFoldedPanelButton(panel);
+
+    panel.addEventListener('keydown', event => {
+        if (event.target !== panel || !panel.classList.contains('collapsed')) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        setPanelCollapsed(false);
+    });
+
     panel.addEventListener('click', (e) => {
         if (panel.classList.contains('animating')) {
             return;
@@ -347,6 +418,10 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     if (!panel || panel.classList.contains('animating')) return;
     if (CLEANPLAATS.panelState.isCollapsed === targetCollapsed) return;
 
+    // What has the focus is about to go: the button that folds it, or the folded
+    // panel itself.
+    const hadFocus = panel.contains(document.activeElement);
+
     // Anchored sub-modals (blacklist/terms/blocked listings) hang off the panel,
     // so fold them away with it. The alerts modal is intentionally left alone —
     // it lives independently and manages the panel itself.
@@ -381,6 +456,8 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     CLEANPLAATS.panelState.isCollapsed = targetCollapsed;
     if (!targetCollapsed && document.querySelector('.cleanplaats-alerts-promo-compact')) maybeInviteToAlertsEmail();
     panel.classList.toggle('collapsed', targetCollapsed);
+    syncFoldedPanelButton(panel);
+    if (hadFocus) (targetCollapsed ? panel : document.getElementById('cleanplaats-toggle'))?.focus({ preventScroll: true });
 
     if (!targetCollapsed) {
         const activeViewEl = document.getElementById(
