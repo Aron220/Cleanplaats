@@ -97,9 +97,11 @@ function mergeSettingsList(current, incoming, normalize, keyOf) {
         const normalized = normalize(entry);
         if (!normalized) return;
         const key = keyOf(normalized);
-        if (!key || seen.has(key)) return;
+        const isOwnText = typeof entry === 'string' && index < (current || []).length;
+        if (!key || (seen.has(key) && !isOwnText)) return;
         seen.add(key);
-        result.push(normalized);
+        // What is here already stays as it was typed: only a file or the server is outside input.
+        result.push(isOwnText ? entry : normalized);
         if (index >= (current || []).length) added++;
     });
 

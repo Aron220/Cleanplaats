@@ -177,6 +177,9 @@ function showWelcomeToast() {
     }, 3000);
 
     CLEANPLAATS.panelState.hasShownWelcomeToast = true;
+    saveSettings().catch(error => {
+        console.error('Cleanplaats: Failed to store that the welcome was shown', error);
+    });
 }
 
 function showOnboarding(currentVersion = '') {

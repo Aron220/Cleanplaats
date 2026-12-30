@@ -65,12 +65,7 @@ function showTermsModal(triggerButton) {
             <button id="cleanplaats-terms-close">${panelText.closeButton}</button>
         </div>
     `);
-    if (triggerButton) {
-        const rect = triggerButton.getBoundingClientRect();
-        modal.style.bottom = `${window.innerHeight - rect.top + 8}px`;
-        modal.style.removeProperty('top');
-    }
-    modal.style.display = 'block';
+    placePanelModal(modal, triggerButton);
 
     document.getElementById('cleanplaats-terms-close').onclick = () => {
         modal.style.display = 'none';
@@ -156,6 +151,7 @@ function updateTermsModal() {
         );
         setupDescriptionTermsModalButtons();
     }
+    fitPanelModal(modal);
 }
 
 function setupTermsModalButtons() {
@@ -470,11 +466,11 @@ function injectBlacklistButtons() {
         let isCarAdvert = false;
 
         if (carSellerElement) {
-            sellerName = carSellerElement.textContent.trim();
+            sellerName = getOwnText(carSellerElement);
             sellerElement = carSellerElement;
             isCarAdvert = true;
         } else if (sellerNameEl) {
-            sellerName = sellerNameEl.textContent.trim();
+            sellerName = getOwnText(sellerNameEl);
             const sellerLink = sellerNameEl.closest('a');
             sellerElement = sellerLink ? (sellerLink.parentElement || sellerLink) : sellerNameEl;
         }
@@ -493,7 +489,9 @@ function injectBlacklistButtons() {
         }
 
         if (stacks) {
-            if (oldTopRight && oldTopRight.dataset.cleanplaatsSellerName === sellerName) {
+            // By number too: another seller can have the same name.
+            if (oldTopRight && oldTopRight.dataset.cleanplaatsSellerName === sellerName
+                && oldTopRight.dataset.cleanplaatsSellerId === String(sellerId || '')) {
                 return;
             }
 
@@ -504,6 +502,7 @@ function injectBlacklistButtons() {
             const topRow = document.createElement('div');
             topRow.className = 'cleanplaats-seller-topright-mobile';
             topRow.dataset.cleanplaatsSellerName = sellerName;
+            topRow.dataset.cleanplaatsSellerId = String(sellerId || '');
             topRow.innerHTML = DOMPurify.sanitize(`
                 <span class="cleanplaats-seller-name-mobile">${sellerName}</span>
                 <button class="cleanplaats-blacklist-btn-mobile" title="${panelText.hideSellerButtonAriaLabel}" aria-label="${panelText.hideSellerButtonAriaLabel}">
@@ -625,12 +624,7 @@ function showBlacklistModal(triggerButton) {
             <button id="cleanplaats-blacklist-close">${panelText.closeButton}</button>
         </div>
     `);
-    if (triggerButton) {
-        const rect = triggerButton.getBoundingClientRect();
-        modal.style.bottom = `${window.innerHeight - rect.top + 8}px`;
-        modal.style.removeProperty('top');
-    }
-    modal.style.display = 'block';
+    placePanelModal(modal, triggerButton);
 
     document.getElementById('cleanplaats-blacklist-close').onclick = () => {
         modal.style.display = 'none';
@@ -685,6 +679,7 @@ function updateBlacklistModal() {
 
         setupBlacklistModalButtons();
     }
+    fitPanelModal(modal);
 }
 
 function setupBlacklistModalButtons() {
@@ -736,7 +731,12 @@ function injectListingBlockButtons() {
     const panelText = getPanelLocaleText();
     const blockedListings = CLEANPLAATS.settings.blockedListings || [];
 
-    document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR).forEach(listing => {
+    // Look first, then change, as in injectBlacklistButtons().
+    [...document.querySelectorAll(CLEANPLAATS_SELLER_CARD_SELECTOR)].map(listing => ({
+        listing,
+        carSellerEl: getVisibleMatch(listing, '.hz-Listing-sellerName, .hz-Listing-sellerName-new'),
+        sellerEl: getVisibleMatch(listing, '.hz-Listing-seller-name, .hz-Listing-seller-name-new, .hz-Listing-sellerName, .hz-Listing-sellerName-new')
+    })).forEach(({ listing, carSellerEl, sellerEl }) => {
         if (listing.hasAttribute('data-cleanplaats-hidden')) return;
 
         const listingId = getListingCardId(listing);
@@ -769,7 +769,6 @@ function injectListingBlockButtons() {
             return;
         }
 
-        const carSellerEl = getVisibleMatch(listing, '.hz-Listing-sellerName, .hz-Listing-sellerName-new');
         if (carSellerEl && carSellerEl.querySelector('.cleanplaats-inline-btn')) {
             carSellerEl.appendChild(btn);
             return;
@@ -785,7 +784,6 @@ function injectListingBlockButtons() {
         row.className = 'cleanplaats-blacklist-btn-row';
         row.appendChild(btn);
 
-        const sellerEl = getVisibleMatch(listing, '.hz-Listing-seller-name, .hz-Listing-seller-name-new, .hz-Listing-sellerName, .hz-Listing-sellerName-new');
         const injectionParent = sellerEl?.closest('a')?.parentElement || sellerEl?.parentElement;
         if (injectionParent) {
             injectionParent.insertBefore(row, sellerEl.nextSibling);
@@ -1052,12 +1050,7 @@ function showBlockedListingsModal(triggerButton) {
         </div>
     `);
 
-    if (triggerButton) {
-        const rect = triggerButton.getBoundingClientRect();
-        modal.style.bottom = `${window.innerHeight - rect.top + 8}px`;
-        modal.style.removeProperty('top');
-    }
-    modal.style.display = 'block';
+    placePanelModal(modal, triggerButton);
 
     document.getElementById('cleanplaats-blocked-listings-close').onclick = () => {
         modal.style.display = 'none';
@@ -1087,6 +1080,7 @@ function updateBlockedListingsModal() {
         );
         setupBlockedListingsModalButtons();
     }
+    fitPanelModal(modal);
 }
 
 function setupBlockedListingsModalButtons() {

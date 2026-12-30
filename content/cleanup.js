@@ -151,6 +151,24 @@ function applyViewedListingIndicators() {
     });
 }
 
+// Which counter a card belongs to, by what hideElement() was told.
+var CLEANPLAATS_STAT_BY_REASON = {
+    topAd: 'topAdsRemoved', dagtopper: 'dagtoppersRemoved', business: 'promotedListingsRemoved', sticker: 'opvalStickersRemoved',
+    reserved: 'reservedRemoved', bids: 'bidListingsRemoved',
+    seller: 'userBlockedRemoved', word: 'userBlockedRemoved', listing: 'userBlockedRemoved', category: 'userBlockedRemoved'
+};
+
+// The page itself says how many cards are hidden. Adding up what each pass hid
+// counts a card again when the site draws it anew, and keeps one that came back.
+function countHiddenCards() {
+    const counts = Object.fromEntries(Object.values(CLEANPLAATS_STAT_BY_REASON).map(stat => [stat, 0]));
+    getHiddenCards().forEach(card => {
+        const stat = CLEANPLAATS_STAT_BY_REASON[card.dataset.cleanplaatsWhy];
+        if (stat) counts[stat] += 1;
+    });
+    Object.assign(CLEANPLAATS.stats, counts);
+}
+
 function updateStatsDisplay() {
     if (!CLEANPLAATS.featureFlags.showStats) return;
 
@@ -235,22 +253,24 @@ function performCleanup() {
 
     userBlockedCount += hideBlockedSellersInFeed();
 
-    document.querySelectorAll('.hz-Link').forEach(link => {
+    const titleTerms = (CLEANPLAATS.settings.blacklistedTerms || []).map(term => term.toLowerCase());
+    // Reading every title is work, and most people have no words.
+    if (titleTerms.length > 0) document.querySelectorAll('.hz-Link').forEach(link => {
         const title = getListingTitleText(link);
         if (!title) return;
-        CLEANPLAATS.settings.blacklistedTerms.forEach(term => {
-            if (title.includes(term.toLowerCase())) {
+        titleTerms.forEach(term => {
+            if (title.includes(term)) {
                 const listingEl = link.closest(CLEANPLAATS_LISTING_SELECTOR) || link;
                 if (hideElement(listingEl, 'word')) userBlockedCount++;
             }
         });
     });
 
-    document.querySelectorAll('.hz-Listing').forEach(listing => {
+    if (titleTerms.length > 0) document.querySelectorAll('.hz-Listing').forEach(listing => {
         const title = getListingTitleText(listing);
         if (!title) return;
-        CLEANPLAATS.settings.blacklistedTerms.forEach(term => {
-            if (title.includes(term.toLowerCase()) && hideElement(listing, 'word')) {
+        titleTerms.forEach(term => {
+            if (title.includes(term) && hideElement(listing, 'word')) {
                 userBlockedCount++;
             }
         });
@@ -284,6 +304,7 @@ function performCleanup() {
     }
 
     CLEANPLAATS.stats.userBlockedRemoved += userBlockedCount;
+    countHiddenCards();
 
     applyViewedListingIndicators();
 
@@ -932,6 +953,15 @@ function getSearchQueryFromUrl({ keepPlus = false } = {}) {
     return '';
 }
 
+/** A link cut off halfway a %2C still belongs to a page that has to be cleaned. */
+function decodeHashValue(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch (error) {
+        return value;
+    }
+}
+
 /**
  * The facet filters on screen, in the three shapes /lrp/api/search takes:
  * attributesById[], attributesByKey[] ("key:value") and attributeRanges[]
@@ -951,7 +981,7 @@ function readSearchFilters(nextData) {
 
     const ids = [
         ...(searchRequest?.attributesById || []),
-        ...[hashParams.f, hashParams.n].filter(Boolean).flatMap(value => decodeURIComponent(value).split(','))
+        ...[hashParams.f, hashParams.n].filter(Boolean).flatMap(value => decodeHashValue(value).split(','))
     ].map(String).filter(value => /^\d+$/.test(value));
     if (ids.length > 0) filters.attributesById = [...new Set(ids)];
 
@@ -1204,13 +1234,29 @@ async function searchMatchesCurrentPage(currentOffset, pageSize) {
 // The start of the first page with something visible left. Looks 30 ads at a
 // time whatever the page size: a bigger request leaves private ads out (see
 // fillShortPage() in search-bridge.js), and would call a page empty that is not.
-async function findFirstNonEmptyOffset(startOffset, pageSize) {
+async function findFirstNonEmptyOffset(startOffset, pageSize, isStillWanted = () => true) {
     const MAX_REQUESTS = 100;
     const BATCH = 5;
     const step = MARKTPLAATS_PAGE_SIZE;
     const firstOffset = Math.floor(startOffset / step) * step;
 
+    const isVisible = (listing, topAdIds) => !isApiListingBlocked(listing, topAdIds);
+    // The ads above the list come with the page itself, and can be others than
+    // those that came with a request for 30 of it.
+    const showsTopAd = async pageOffset => {
+        try {
+            const resp = await fetch(buildSearchApiUrl(pageOffset, pageSize));
+            const { topBlock = [] } = resp.ok ? await resp.json() : {};
+            const ids = new Set(topBlock.filter(l => l.priorityProduct === 'TOPADVERTENTIE').map(l => (l.itemId || '').toLowerCase()));
+            return topBlock.some(l => isVisible(l, ids));
+        } catch (error) {
+            return false;
+        }
+    };
+    const checkedPages = new Set();
+
     for (let scanned = 0; scanned < MAX_REQUESTS; scanned += BATCH) {
+        if (!isStillWanted()) return null;
         const offsets = Array.from({ length: BATCH }, (_, i) => firstOffset + (scanned + i) * step);
 
         const results = await Promise.all(offsets.map(async offset => {
@@ -1221,26 +1267,30 @@ async function findFirstNonEmptyOffset(startOffset, pageSize) {
                 const resp = await fetch(`${apiUrl}&part=1`);
                 if (!resp.ok) return { exhausted: false };
                 const data = await resp.json();
-                // topBlock listings render above the result list, so they count
-                // towards a page having something visible left.
                 const topBlock = data.topBlock || [];
                 const listings = data.listings || [];
                 if (!topBlock.length && !listings.length) return { exhausted: true };
                 const topAdIds = new Set([...topBlock, ...listings]
                     .filter(l => l.priorityProduct === 'TOPADVERTENTIE')
                     .map(l => (l.itemId || '').toLowerCase()));
-                const isVisible = l => !isApiListingBlocked(l, topAdIds);
-                if (topBlock.some(isVisible)) return { position: Math.max(offset, startOffset) };
+                const hasTopAd = topBlock.some(l => isVisible(l, topAdIds));
                 // The first request can begin on the page the user is leaving.
-                const index = listings.findIndex((l, i) => offset + i >= startOffset && isVisible(l));
-                return { exhausted: false, position: index < 0 ? undefined : offset + index };
+                const index = listings.findIndex((l, i) => offset + i >= startOffset && isVisible(l, topAdIds));
+                return { exhausted: false, hasTopAd, offset: Math.max(offset, startOffset), position: index < 0 ? undefined : offset + index };
             } catch (e) {
                 return { exhausted: false };
             }
         }));
 
-        const found = results.find(r => r.position !== undefined);
-        if (found) return Math.floor(found.position / pageSize) * pageSize;
+        const pageOf = position => Math.floor(position / pageSize) * pageSize;
+        for (const { hasTopAd, offset, position } of results) {
+            const page = pageOf(offset || 0);
+            if (hasTopAd && (position === undefined || pageOf(position) > page) && !checkedPages.has(page)) {
+                checkedPages.add(page);
+                if (await showsTopAd(page)) return page;
+            }
+            if (position !== undefined) return pageOf(position);
+        }
 
         // Every remaining offset is past the end of the result set; scanning
         // another 95 requests of nothing only makes the user wait.
@@ -1323,6 +1373,10 @@ function updateEmptyPageBanner() {
         const currentPageOffset = (currentPage - 1) * userLimit;
         const nextOffset = currentPageOffset + userLimit;
 
+        // The site can go on to another search without a new page.
+        const startedAt = window.location.href;
+        const isStillHere = () => window.location.href === startedAt;
+
         const canSearch = await searchMatchesCurrentPage(currentPageOffset, userLimit);
         if (!canSearch) {
             clearInterval(phraseInterval);
@@ -1332,9 +1386,15 @@ function updateEmptyPageBanner() {
             return;
         }
 
-        const foundOffset = await findFirstNonEmptyOffset(nextOffset, userLimit);
+        const foundOffset = await findFirstNonEmptyOffset(nextOffset, userLimit, isStillHere);
         clearInterval(phraseInterval);
         status.classList.remove('searching');
+
+        if (!isStillHere()) {
+            status.textContent = '';
+            btn.disabled = false;
+            return;
+        }
 
         if (foundOffset == null) {
             status.textContent = panelText.emptyPageNotFound;
@@ -1344,6 +1404,6 @@ function updateEmptyPageBanner() {
 
         status.textContent = panelText.emptyPageFound;
         const targetPage = foundOffset / userLimit + 1;
-        setTimeout(() => { window.location.href = buildPageUrl(targetPage); }, 400);
+        setTimeout(() => { if (isStillHere()) window.location.href = buildPageUrl(targetPage); }, 400);
     });
 }

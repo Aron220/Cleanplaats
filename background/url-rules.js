@@ -35,7 +35,8 @@ function getModifiedUrlIfNeeded(urlString, currentResultsPerPage, currentDefault
     let needsRewrite = false;
     const hasExplicitSort = Boolean(options.sortBy && options.sortOrder);
 
-    if (!Object.prototype.hasOwnProperty.call(options, 'limit') || options.limit !== currentResultsPerPage) {
+    // Without a limit the site shows 30, so then there is nothing to add.
+    if ((options.limit || '30') !== currentResultsPerPage) {
         options.limit = currentResultsPerPage;
         needsRewrite = true;
     }
@@ -170,6 +171,19 @@ async function handleHashNavigation(details) {
     }
 }
 
+// tabs.update() adds a step to the history, also when only the # changes. Going
+// back then lands on the address without our options, which is corrected into
+// yet another step, and nobody gets back past it. Only the page itself can
+// replace its address, see theme-init.js.
+async function replaceTabUrl(tabId, fromUrl, newUrl) {
+    try {
+        if (await browserAPI.tabs.sendMessage(tabId, { action: 'replaceUrl', fromUrl, newUrl }, { frameId: 0 })) return;
+    } catch (error) {
+        // A page from before this version was installed: nobody listens there.
+    }
+    browserAPI.tabs.update(tabId, { url: newUrl });
+}
+
 async function handleHistoryStateUpdated(details) {
     await settingsReadyPromise;
     if (details.frameId !== 0 || details.parentFrameId !== -1) return;
@@ -190,6 +204,6 @@ async function handleHistoryStateUpdated(details) {
 
     if (newUrl && newUrl !== details.url) {
         console.log(`Cleanplaats: Correcting URL via onHistoryStateUpdated from ${details.url} to ${newUrl}`);
-        browserAPI.tabs.update(details.tabId, { url: newUrl });
+        await replaceTabUrl(details.tabId, details.url, newUrl);
     }
 }

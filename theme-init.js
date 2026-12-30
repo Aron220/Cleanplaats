@@ -250,6 +250,18 @@ html.cleanplaats-dark-mode [class*="Skeleton-withAnimation"]::before {
         });
     }
 
+    // For replaceTabUrl() in background/url-rules.js.
+    function listenForUrlReplacement() {
+        if (window.top !== window) return;
+
+        browserAPI?.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
+            if (message?.action !== 'replaceUrl') return;
+            // Gone on to another page meanwhile: that one gets its own correction.
+            if (location.href === message.fromUrl) location.replace(message.newUrl);
+            sendResponse(true);
+        });
+    }
+
     function applyDefaultSort() {
         try {
             const href = location.href;
@@ -282,4 +294,5 @@ html.cleanplaats-dark-mode [class*="Skeleton-withAnimation"]::before {
     applyDefaultSort();
     installListingMask();
     registerStorageSync();
+    listenForUrlReplacement();
 })();

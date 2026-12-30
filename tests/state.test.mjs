@@ -223,6 +223,115 @@ test('nothing is sent after logging out', async () => {
     assert.deepEqual(sent, ['/api/auth/logout']);
 });
 
+/** A server that keeps one list of words, as the real one does. */
+function wordServer(terms) {
+    const server = { terms, lose: false, sent: [] };
+    server.answer = (path, { body }) => {
+        const { add, remove } = JSON.parse(body);
+        server.sent.push({ add: add.blacklistedTerms, remove: remove.blacklistedTerms });
+        server.terms = [...new Set([...server.terms.filter(term => !remove.blacklistedTerms.includes(term)), ...add.blacklistedTerms])];
+        if (server.lose) throw new TypeError('Failed to fetch');
+        return { body: { filters: { blacklistedTerms: [...server.terms] }, maxEntriesPerList: 500 } };
+    };
+    return server;
+}
+
+test('what was taken back before updating does not return, and goes from the server as well', async () => {
+    const server = wordServer(['defect', 'gezocht']);
+    // A login of 3.1.0: a token, and nothing about what was sent.
+    const phone = device({ cleanplaatsAlertsToken: 'token' }, server.answer);
+    phone.cleanplaatsAlertsRuntime.token = 'token';
+    phone.CLEANPLAATS.settings.blacklistedTerms.push('defect');
+    await phone.save();
+    await phone.save();
+    assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), ['defect']);
+    assert.deepEqual(server.terms, ['defect']);
+    const { length } = server.sent;
+    await phone.save();
+    assert.equal(server.sent.length, length, 'and then it is done');
+});
+
+test('an update on a device without lists takes over what the server has', async () => {
+    const server = wordServer(['defect']);
+    const phone = device({}, server.answer);
+    phone.cleanplaatsAlertsRuntime.token = 'token';
+    await phone.save();
+    await phone.save();
+    assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), ['defect']);
+    assert.deepEqual(server.terms, ['defect']);
+});
+
+test('a word whose answer got lost can still be taken back', async () => {
+    const server = wordServer([]);
+    const phone = device({}, server.answer);
+    const { settings } = phone.CLEANPLAATS;
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    settings.blacklistedTerms.push('fiets');
+    server.lose = true;
+    await phone.save();
+    assert.deepEqual(server.terms, ['fiets']);
+    server.lose = false;
+    settings.blacklistedTerms.pop();
+    await phone.save();
+    assert.deepEqual(server.terms, []);
+
+    // The other way around: removed there, and wanted again here.
+    settings.blacklistedTerms.push('fiets');
+    await phone.save();
+    settings.blacklistedTerms.pop();
+    server.lose = true;
+    await phone.save();
+    assert.deepEqual(server.terms, []);
+    server.lose = false;
+    settings.blacklistedTerms.push('fiets');
+    await phone.save();
+    assert.deepEqual(server.terms, ['fiets']);
+});
+
+test('when the lists of the server can not be stored here, they stay on the server', async () => {
+    const server = wordServer(['defect']);
+    const stored = {};
+    const phone = device(stored, server.answer);
+    await phone.storeAlertsToken('token');
+    const { saveSettings } = phone;
+    phone.saveSettings = async () => { throw new Error('disk full'); };
+    await phone.save();
+    phone.saveSettings = saveSettings;
+    phone.CLEANPLAATS.settings.blacklistedTerms = [];
+    await phone.save();
+    assert.deepEqual(server.terms, ['defect']);
+});
+
+test('the lists are not sent when someone logs out while the browser asks for consent', async () => {
+    const sent = [];
+    const phone = device({}, path => { sent.push(path); return { body: { filters: {}, maxEntriesPerList: 500 } }; });
+    await phone.storeAlertsToken('token');
+    let consent;
+    phone.checkAlertsDataConsent = () => new Promise(resolve => { consent = resolve; });
+    phone.CLEANPLAATS.settings.blacklistedTerms.push('defect');
+    await phone.save();
+    await phone.storeAlertsToken('');
+    consent(true);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(sent, []);
+});
+
+test('a phrase longer than the server keeps stays whole here', async () => {
+    const long = `${'te koop gevraagd '.repeat(15)}een`;
+    const server = wordServer([]);
+    const phone = device({}, server.answer);
+    phone.CLEANPLAATS.settings.blacklistedTerms.push(long, `${long} en twee`);
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), [long, `${long} en twee`]);
+});
+
+test('a search link that was cut off halfway still says what it can', () => {
+    assert.deepEqual(plain(searchPage('/q/koga/#f:123%', {}).readSearchFilters({})), {});
+    assert.deepEqual(plain(searchPage('/q/koga/#f:14055', {}).readSearchFilters({})).attributesById, ['14055']);
+});
+
 test('the refused login of an old tab leaves a newer one alone', async () => {
     const stored = {};
     const tab = device(stored, () => ({ status: 401, body: {} }));

@@ -25,6 +25,15 @@ function messageListener(message, sender, sendResponse) {
         return true;
     }
 
+    if (message.action === 'sortModeChosen') {
+        settingsReadyPromise.then(() => {
+            if (!SORT_MODES[message.sortMode] && message.sortMode !== 'standard') return;
+            defaultSortMode = message.sortMode;
+            return updateApiRequestRules(resultsPerPage, defaultSortMode);
+        }).then(() => sendResponse({ status: 'ok' }));
+        return true;
+    }
+
     if (message.action === 'getAlertsDataConsent') {
         hasAlertsDataConsent().then(granted => sendResponse({ granted }));
         return true;
@@ -127,6 +136,12 @@ async function refreshSettingsAndRules() {
             const newResultsPerPage = settings.resultsPerPage?.toString() || '30';
             const newDefaultSortMode = settings.defaultSortMode || 'standard';
             const darkModeEnabled = Boolean(settings.darkMode);
+
+            const hidesPromoted = settings.removePromotedListings !== false;
+            if (hidesPromoted !== removePromotedListings) {
+                removePromotedListings = hidesPromoted;
+                await updateAdBlockingRules(removePromotedListings);
+            }
 
             let settingsChanged = false;
             if (newResultsPerPage !== resultsPerPage) {

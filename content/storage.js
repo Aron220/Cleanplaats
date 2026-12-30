@@ -150,6 +150,15 @@ function applySettingsFromOtherTab(serializedSettings) {
     }
     if (!nextSettings || typeof nextSettings !== 'object') return;
 
+    // The numbers of someone's searches come in often, and hide nothing.
+    const before = CLEANPLAATS.settings;
+    const changed = Object.keys(nextSettings).filter(key => JSON.stringify(nextSettings[key]) !== JSON.stringify(before[key]));
+    if (changed.every(key => key === 'alertsSummary')) {
+        Object.assign(CLEANPLAATS.settings, nextSettings);
+        refreshAlertsPromo();
+        return;
+    }
+
     const darkModeEnabled = Boolean(nextSettings.darkMode);
     const darkModeChanged = CLEANPLAATS.settings.darkMode !== darkModeEnabled;
 
@@ -167,6 +176,12 @@ function applySettingsFromOtherTab(serializedSettings) {
 
     if (typeof syncPanelControlsToSettings === 'function') {
         syncPanelControlsToSettings();
+    }
+    if (changed.includes('alertsSummary')) refreshAlertsPromo();
+    if (changed.includes('sellerVerificationPanelEnabled')) scheduleSellerVerificationCheck({ force: true });
+    if (changed.some(key => key.startsWith('sellerAgeWarning'))) {
+        CLEANPLAATS.runtime.lastSellerAgeWarningKey = '';
+        scheduleSellerAgeWarningCheck({ force: true });
     }
 
     // Blocks can have been lifted as well as added, so start from a clean page

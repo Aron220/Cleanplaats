@@ -56,9 +56,18 @@ function getCardsMatchedByFacts() {
 
 // A row names its seller; a photo-grid tile does not, and gets the name from the
 // search payload instead.
+// The text of the site's element without the buttons we put in it. On some car
+// ads those are inside the element with the name.
+function getOwnText(element) {
+    if (!element.querySelector('[class*="cleanplaats-"]')) return element.textContent.trim();
+    const clone = element.cloneNode(true);
+    clone.querySelectorAll('[class*="cleanplaats-"]').forEach(node => node.remove());
+    return clone.textContent.trim();
+}
+
 function getListingSellerName(listing) {
     const sellerNameEl = listing.querySelector(CLEANPLAATS_SELLER_NAME_SELECTOR);
-    if (sellerNameEl) return sellerNameEl.textContent.trim();
+    if (sellerNameEl) return getOwnText(sellerNameEl);
 
     return listing.classList.contains('hz-StructuredListing') ? getListingFacts(listing)?.sellerName || '' : '';
 }
@@ -181,12 +190,7 @@ function getListingCardFingerprint(listing, legacy = false) {
     const sellerElement = listing.querySelector(
         '.hz-Listing-seller-name, .hz-Listing-seller-name-new, .hz-Listing-sellerName, .hz-Listing-sellerName-new'
     );
-    let seller = '';
-    if (sellerElement) {
-        const sellerClone = sellerElement.cloneNode(true);
-        sellerClone.querySelectorAll('[class*="cleanplaats-"]').forEach(node => node.remove());
-        seller = sellerClone.textContent.trim();
-    }
+    const seller = sellerElement ? getOwnText(sellerElement) : '';
 
     const price = listing.querySelector('[class*="hz-Listing-price"]')?.textContent?.trim() || '';
 
@@ -431,7 +435,12 @@ function indexApiListingsFromNextData() {
         const response = JSON.parse(nextDataEl.textContent)?.props?.pageProps?.searchRequestAndResponse;
         if (!response) return;
 
-        indexApiListings([...(response.listings || []), ...(response.topBlock || [])]);
+        // Once: a search the page did since knows better, and a later pass
+        // would put the old title and seller back.
+        if (CLEANPLAATS.runtime.indexedNextData !== nextDataEl) {
+            CLEANPLAATS.runtime.indexedNextData = nextDataEl;
+            indexApiListings([...(response.listings || []), ...(response.topBlock || [])]);
+        }
 
         // The bridge's answer is newer whenever there is one: __NEXT_DATA__ is
         // never rewritten on client-side navigation.
@@ -1337,12 +1346,15 @@ var CLEANPLAATS = {
             controller: null,
             // Set when the site refuses us; see CLEANPLAATS_BID_BACKOFF_MIN_MS.
             pausedUntil: 0,
+            refusedUntil: 0,
             backoffMs: 0,
             persistTimer: 0,
             // The ad page whose own bids were last recorded.
             detailPagePath: ''
         },
         searchBridgeListening: false,
+        // The __NEXT_DATA__ element whose ads were read, see indexApiListingsFromNextData().
+        indexedNextData: null,
         // See isPageHydrated().
         pageHydrated: false,
         // How many feed cards there were when "Verder laden" was clicked. See
@@ -1390,6 +1402,17 @@ var CLEANPLAATS = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_NL = {
+    '3.2.1': {
+        intro: 'Verbeterd in deze versie:',
+        highlights: [
+            'Met de terugknop van je browser kom je weer gewoon terug op de vorige pagina.',
+            'Bladeren met 50 of 100 resultaten per pagina gaat sneller.',
+            'Een verkoper of woord dat je niet meer verbergt, komt na een update niet meer terug in je lijst.',
+            'De tellers in het paneel kloppen weer met wat er op de pagina is verborgen.',
+            'De lijsten met wat je hebt verborgen passen nu ook op een klein scherm.'
+        ],
+        note: 'Werkt er iets niet goed? Laat het weten via info@cleanplaats.com, dan lossen we het op.'
+    },
     '3.2.0': {
         intro: 'Nieuw in deze versie:',
         highlights: [
@@ -1616,6 +1639,17 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
 };
 
 var CLEANPLAATS_UPDATE_NOTES_FR = {
+    '3.2.1': {
+        intro: 'Améliorations de cette version :',
+        highlights: [
+            'Le bouton Retour de votre navigateur vous ramène de nouveau à la page précédente.',
+            'Parcourir les pages avec 50 ou 100 résultats est plus rapide.',
+            'Un vendeur ou un mot que vous ne masquez plus ne revient plus dans votre liste après une mise à jour.',
+            'Les compteurs du panneau correspondent de nouveau à ce qui est masqué sur la page.',
+            'Les listes de ce que vous avez masqué tiennent maintenant aussi sur un petit écran.'
+        ],
+        note: 'Quelque chose ne fonctionne pas bien ? Écrivez à info@cleanplaats.com et nous le corrigerons.'
+    },
     '3.2.0': {
         intro: 'Nouveautés de cette version :',
         highlights: [

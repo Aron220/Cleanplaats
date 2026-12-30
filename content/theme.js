@@ -28,7 +28,13 @@ function syncCleanplaatsSortMode(sortMode) {
         cleanplaatsDropdown.value = sortMode;
     }
 
-    wakeUpBackground();
+    // Ahead of the save: the site changes its address in a moment, and the
+    // background would put the sort of before back into it.
+    try {
+        browserAPI.runtime.sendMessage({ action: 'sortModeChosen', sortMode })?.catch?.(() => {});
+    } catch (error) {
+        // The save below tells it too.
+    }
     saveSettings().catch(error => {
         console.error('Cleanplaats: Failed to sync sort mode from page selection', error);
     });
