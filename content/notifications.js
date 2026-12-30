@@ -314,6 +314,39 @@ function clearBubbleNotification() {
     }
 }
 
+// Above 30 results per page, search-bridge.js needs a second round of requests,
+// and until then the old results stay on screen as if nothing was clicked. A
+// quick answer shows no sign at all, and the sign stays until the site has had
+// time to draw the new results.
+var SEARCH_LOADING_SHOW_AFTER_MS = 300;
+var SEARCH_LOADING_HIDE_AFTER_MS = 300;
+var searchLoadingTimer = 0;
+
+function updateSearchLoadingSign(isLoading) {
+    clearTimeout(searchLoadingTimer);
+    const sign = document.getElementById('cleanplaats-search-loading');
+
+    if (!isLoading) {
+        if (sign) searchLoadingTimer = setTimeout(() => sign.remove(), SEARCH_LOADING_HIDE_AFTER_MS);
+        return;
+    }
+    if (sign || !(Number(CLEANPLAATS.settings.resultsPerPage) > 30)) return;
+    // Opening a page makes the site search again, once or twice, over results
+    // that are already there. Only a search someone asked for here counts.
+    if (navigator.userActivation?.hasBeenActive === false) return;
+
+    searchLoadingTimer = setTimeout(() => {
+        const newSign = document.createElement('div');
+        newSign.id = 'cleanplaats-search-loading';
+        newSign.setAttribute('role', 'status');
+        const squares = document.createElement('span');
+        squares.className = 'cleanplaats-search-loading-squares';
+        squares.append(...[1, 2, 3].map(() => document.createElement('i')));
+        newSign.append(squares, getPanelLocaleText().searchLoading);
+        document.body.appendChild(newSign);
+    }, SEARCH_LOADING_SHOW_AFTER_MS);
+}
+
 function showSettingFeedback() {
     return;
 }

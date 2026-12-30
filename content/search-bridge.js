@@ -352,6 +352,15 @@
         post(listings);
     }
 
+    // How many searches the page is waiting for, for the loading sign in
+    // content/notifications.js.
+    let pendingSearches = 0;
+
+    function countPendingSearches(change) {
+        pendingSearches += change;
+        window.postMessage({ source: SOURCE, type: 'loading', pending: pendingSearches }, window.location.origin);
+    }
+
     window.fetch = function (...args) {
         if (typeof args[0] === 'string' && args[0].includes(FEED_PATH)) {
             args[0] = shiftFeedRequest(args[0]);
@@ -372,6 +381,7 @@
         // it gets the answer as it came in.
         if (isSearch) {
             const signal = args[1]?.signal || args[0]?.signal;
+            countPendingSearches(1);
             return responsePromise.then(async response => {
                 let result = response;
                 try {
@@ -394,7 +404,7 @@
                 // The site moved on to another search in the meantime.
                 if (signal?.aborted) throw signal.reason;
                 return result;
-            });
+            }).finally(() => countPendingSearches(-1));
         }
 
         // Read a clone so the page gets its response body untouched, and swallow
@@ -417,6 +427,7 @@
         if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== 'replay') return;
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
+        if (pendingSearches) countPendingSearches(0);
     });
 })();
 
