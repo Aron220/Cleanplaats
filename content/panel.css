@@ -318,6 +318,45 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
     font-weight: 600;
 }
 
+/* Below the search on this page it is the last line of that card, so that the
+   switches stay in sight. With new finds it is a card of its own. */
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]):has(+ a.cleanplaats-card:not(.cleanplaats-card-wall)) {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+}
+
+#cleanplaats-panel .cleanplaats-panel-views .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:not(.cleanplaats-card-wall) {
+    justify-content: center;
+    padding: 4px 12px;
+    border-color: var(--cpp-line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:not(.cleanplaats-card-wall) :is(.cleanplaats-alerts-promo-img, .cleanplaats-card-text) {
+    display: none;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:not(.cleanplaats-card-wall) .cleanplaats-card-copy {
+    flex: none;
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:not(.cleanplaats-card-wall) .cleanplaats-card-title {
+    gap: 6px;
+    color: var(--cpp-soft);
+    font: 400 13px/28px var(--cpp-text);
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:hover .cleanplaats-card-title {
+    color: var(--cpp-ink);
+}
+
+#cleanplaats-panel .cleanplaats-alerts-watch:not([hidden]) + a.cleanplaats-card:not(.cleanplaats-card-wall):focus-visible {
+    outline-offset: -4px;
+}
+
 /* The search on this page, on its way to the website. */
 #cleanplaats-panel .cleanplaats-alerts-watch {
     margin-bottom: 8px;
@@ -408,6 +447,10 @@ html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popu
 #cleanplaats-panel .cleanplaats-section-title {
     padding: 18px 0 6px;
     font: 600 14px/20px var(--cpp-display);
+}
+
+#cleanplaats-panel .cleanplaats-options .cleanplaats-section-title-next {
+    padding-top: 10px;
 }
 
 #cleanplaats-panel .cleanplaats-option {
