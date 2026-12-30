@@ -261,7 +261,6 @@ function createControlPanel() {
                     <div class="cleanplaats-section-title cleanplaats-section-title-next">${panelText.searchResultsTitle}</div>
                     ${panelOptionHtml('removeReservedListings', panelText.reservedLabel, panelText.reservedTooltip)}
                     ${panelOptionHtml('removeListingsWithBids', panelText.bidsLabel, panelText.bidsTooltip)}
-                    ${runAddOns('panelOptions', panelText).join('')}
                     <div class="cleanplaats-option cleanplaats-results-dropdown-row">
                         <label for="cleanplaats-results-dropdown" class="cleanplaats-option-label">${panelText.resultsPerPageLabel}</label>
                         <select id="cleanplaats-results-dropdown" class="cleanplaats-results-dropdown">
@@ -377,6 +376,7 @@ function createControlPanel() {
                             ${panelText.viewedListingsClearButton}
                         </button>
                     </div>
+                    ${runAddOns('panelOptions', panelText).join('')}
                     ${panelOptionHtml('removeFavoriteRelatedAds', panelText.favoriteRelatedAdsLabel, panelText.favoriteRelatedAdsTooltip, 'cleanplaats-option-preference')}
                     ${panelOptionHtml('sellerVerificationPanelEnabled', panelText.sellerVerificationLabel, panelText.sellerVerificationTooltip, 'cleanplaats-option-preference')}
                     ${sellerAgeOptionHtml(panelText)}

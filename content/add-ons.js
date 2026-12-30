@@ -5,7 +5,7 @@
  *
  *   start()                  the settings are loaded and the panel is there
  *   panelCards(panelText)    markup for a card at the top of the panel
- *   panelOptions(panelText)  markup for a switch among the search results options
+ *   panelOptions(panelText)  markup for a switch among the preferences
  *   panelReady()             the panel is on the page and its buttons work
  *   decorate(root)           something with a [data-scene] was drawn in root
  *   settingChanged(name)     a switch was used; return true when it was yours
