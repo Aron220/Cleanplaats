@@ -203,6 +203,12 @@ function checkForEmptyPage() {
     clearTimeout(notificationTimeout);
 
     notificationTimeout = setTimeout(() => {
+        // Until the next page is in, these are still the results of the last one.
+        if (isSearchLoading) {
+            checkForEmptyPage();
+            return;
+        }
+
         performCleanup();
 
         const totalListings = [...getSearchResultCards()];
@@ -314,23 +320,32 @@ function clearBubbleNotification() {
     }
 }
 
-// Above 30 results per page, search-bridge.js needs a second round of requests,
-// and until then the old results stay on screen as if nothing was clicked. A
-// quick answer shows no sign at all, and the sign stays until the site has had
-// time to draw the new results.
+// On a page change the site jumps to the top and leaves the old results there
+// until the new ones are in, as if nothing happened. Above 30 results per page
+// that takes longer, because search-bridge.js needs a second round of requests.
+// A quick answer shows no sign at all, and the sign stays until the site has
+// had time to draw the new results.
 var SEARCH_LOADING_SHOW_AFTER_MS = 300;
+// The wait at 30 is the site's own and usually short: a flash on every page
+// would be more restless than no sign.
+var SEARCH_LOADING_SHOW_AFTER_AT_30_MS = 1000;
 var SEARCH_LOADING_HIDE_AFTER_MS = 300;
 var searchLoadingTimer = 0;
+var isSearchLoading = false;
 
 function updateSearchLoadingSign(isLoading) {
     clearTimeout(searchLoadingTimer);
     const sign = document.getElementById('cleanplaats-search-loading');
 
     if (!isLoading) {
-        if (sign) searchLoadingTimer = setTimeout(() => sign.remove(), SEARCH_LOADING_HIDE_AFTER_MS);
+        searchLoadingTimer = setTimeout(() => {
+            isSearchLoading = false;
+            sign?.remove();
+        }, SEARCH_LOADING_HIDE_AFTER_MS);
         return;
     }
-    if (sign || !(Number(CLEANPLAATS.settings.resultsPerPage) > 30)) return;
+    isSearchLoading = true;
+    if (sign) return;
     // Opening a page makes the site search again, once or twice, over results
     // that are already there. Only a search someone asked for here counts.
     if (navigator.userActivation?.hasBeenActive === false) return;
@@ -344,7 +359,7 @@ function updateSearchLoadingSign(isLoading) {
         squares.append(...[1, 2, 3].map(() => document.createElement('i')));
         newSign.append(squares, getPanelLocaleText().searchLoading);
         document.body.appendChild(newSign);
-    }, SEARCH_LOADING_SHOW_AFTER_MS);
+    }, Number(CLEANPLAATS.settings.resultsPerPage) > 30 ? SEARCH_LOADING_SHOW_AFTER_MS : SEARCH_LOADING_SHOW_AFTER_AT_30_MS);
 }
 
 function showSettingFeedback() {

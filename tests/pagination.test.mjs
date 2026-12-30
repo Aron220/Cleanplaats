@@ -263,7 +263,7 @@ test('the loading sign goes away, also when a search fails or is given up on', a
     assert.deepEqual(pending, [1, 0, 1, 0, 1, 2, 1, 0]);
 });
 
-test('a quick search, a page of 30 or a page just opened shows no loading sign', async t => {
+test('a quick search or a page just opened shows no loading sign', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let sign = null;
     const element = () => ({ setAttribute() {}, append() {}, remove() { sign = null; } });
@@ -293,13 +293,45 @@ test('a quick search, a page of 30 or a page just opened shows no loading sign',
     t.mock.timers.tick(300);
     assert.equal(sign, null);
 
-    for (const [limit, hasBeenActive] of [[30, true], [100, false]]) {
-        content.CLEANPLAATS.settings.resultsPerPage = limit;
-        content.navigator.userActivation.hasBeenActive = hasBeenActive;
-        content.updateSearchLoadingSign(true);
-        t.mock.timers.tick(5000);
-        assert.equal(sign, null);
-    }
+    // At 30 only a slow answer shows it.
+    content.CLEANPLAATS.settings.resultsPerPage = 30;
+    content.updateSearchLoadingSign(true);
+    t.mock.timers.tick(900);
+    assert.equal(sign, null);
+    t.mock.timers.tick(100);
+    assert.ok(sign);
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(300);
+
+    content.navigator.userActivation.hasBeenActive = false;
+    content.updateSearchLoadingSign(true);
+    t.mock.timers.tick(5000);
+    assert.equal(sign, null);
+});
+
+test('a page is only called empty once its own results are in', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const messages = [];
+    const hidden = { hasAttribute: () => true };
+    const content = load(['content/notifications.js'], {
+        setTimeout, clearTimeout,
+        notificationTimeout: 0,
+        navigator: {},
+        CLEANPLAATS: { settings: { resultsPerPage: 30 } },
+        getPanelLocaleText: () => ({ emptyPageToast: 'empty' }),
+        performCleanup() {},
+        getSearchResultCards: () => [hidden],
+        showBubbleNotification: message => messages.push(message),
+        document: { getElementById: () => null, querySelectorAll: () => [], createElement: () => ({ setAttribute() {}, append() {} }), body: { appendChild() {} } }
+    });
+    content.updateSearchLoadingSign(true);
+    content.checkForEmptyPage();
+    t.mock.timers.tick(3000);
+    assert.deepEqual(messages, []);
+    // The new page is empty as well.
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(2000);
+    assert.deepEqual(messages, ['empty']);
 });
 
 test('a sort picked on the site is kept while the saved default catches up', () => {
