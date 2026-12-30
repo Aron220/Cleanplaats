@@ -221,6 +221,14 @@ test('a chunk that is short, repeats an ad or fails costs only those ads', async
     assert.equal((await failed.search(100)).length, 70);
 });
 
+test('an ad the site got is never lost to another paid ad', async () => {
+    const ids = [...privateIds(99), 'a99', 'a100', ...privateIds(300).slice(101)];
+    const other = searchSite({ ids, answer: (chunk, offset) => offset === 90 ? chunk.map(ad => (ad.itemId === 'a99' ? { itemId: 'a100' } : ad)) : chunk });
+    assert.deepEqual(await other.search(100), ids.slice(0, 100));
+    const failed = searchSite({ ids, answer: (chunk, offset) => offset === 90 ? null : chunk });
+    assert.deepEqual(await failed.search(100), [...ids.slice(0, 90), 'a99']);
+});
+
 test('the page never gets fewer ads than the site sent', async () => {
     const ids = privateIds(300);
     const site = searchSite({ ids, answer: () => null });
@@ -373,6 +381,22 @@ test('a sort picked on the site is kept while the saved default catches up', () 
     const sorted = 'https://www.marktplaats.nl/q/desk/#sortBy:PRICE|sortOrder:INCREASING';
     assert.equal(background.getModifiedUrlIfNeeded(sorted, '50', 'standard', true), sorted + '|limit:50');
     assert.equal(background.getModifiedUrlIfNeeded(sorted, '50', 'standard'), 'https://www.marktplaats.nl/q/desk/#limit:50');
+});
+
+test('a term with a colon stays, and a tab that went on is left alone', async () => {
+    const updated = [];
+    let url = 'https://www.marktplaats.nl/l/boeken/#limit:100';
+    const background = load(['background/shared.js', 'background/url-rules.js'], {
+        console,
+        chrome: { runtime: {}, tabs: { sendMessage: async () => { throw new Error('nobody'); }, get: async () => ({ url }), update: async (...args) => updated.push(args) } }
+    });
+    assert.equal(background.getModifiedUrlIfNeeded('https://www.marktplaats.nl/l/boeken/#q:1:18|view:gallery-view', '100', 'standard'),
+        'https://www.marktplaats.nl/l/boeken/#q:1:18|view:gallery-view|limit:100');
+    await background.replaceTabUrl(1, 'https://www.marktplaats.nl/q/fiets/', 'x');
+    assert.equal(updated.length, 0);
+    url = 'https://www.marktplaats.nl/q/fiets/';
+    await background.replaceTabUrl(1, url, 'x');
+    assert.equal(updated.length, 1);
 });
 
 test('requests for 30 are allowed past the limit redirect', async () => {

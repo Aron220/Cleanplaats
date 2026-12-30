@@ -31,6 +31,11 @@ var sellerAdsSaveChain = Promise.resolve();
 var SELLER_ADS_LEASE_MS = 30 * 1000;
 var sellerAdsLease = null;
 
+// After a failed lookup no tab starts another for a while: the site may have had
+// enough of them.
+var SELLER_ADS_PAUSE_MS = 60 * 1000;
+var sellerAdsPausedUntil = 0;
+
 function openSellerAdsDb() {
     if (!sellerAdsDbPromise) {
         sellerAdsDbPromise = new Promise((resolve, reject) => {
@@ -122,8 +127,10 @@ function isSellerAdsMessage(message) {
 function answerSellerAdsMessage(message) {
     switch (message.action) {
     case 'sellerAds:claim':
+        if (message.lookup && Date.now() < sellerAdsPausedUntil) return Promise.resolve({ granted: false });
         return Promise.resolve({ granted: claimSellerAdsLease(message.token) });
     case 'sellerAds:release':
+        if (message.failed) sellerAdsPausedUntil = Date.now() + SELLER_ADS_PAUSE_MS;
         releaseSellerAdsLease(message.token);
         return Promise.resolve({ released: true });
     case 'sellerAds:load':

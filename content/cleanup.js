@@ -1255,7 +1255,7 @@ async function findFirstNonEmptyOffset(startOffset, pageSize, isStillWanted = ()
     };
     const checkedPages = new Set();
 
-    for (let scanned = 0; scanned < MAX_REQUESTS; scanned += BATCH) {
+    for (let scanned = 0; scanned + checkedPages.size < MAX_REQUESTS; scanned += BATCH) {
         if (!isStillWanted()) return null;
         const offsets = Array.from({ length: BATCH }, (_, i) => firstOffset + (scanned + i) * step);
 
@@ -1286,6 +1286,8 @@ async function findFirstNonEmptyOffset(startOffset, pageSize, isStillWanted = ()
         for (const { hasTopAd, offset, position } of results) {
             const page = pageOf(offset || 0);
             if (hasTopAd && (position === undefined || pageOf(position) > page) && !checkedPages.has(page)) {
+                // At 30 this was the page itself.
+                if (pageSize === step) return page;
                 checkedPages.add(page);
                 if (await showsTopAd(page)) return page;
             }
