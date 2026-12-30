@@ -1114,25 +1114,37 @@
     max-width: 220px;
   }
 
-  /* While the next page of 50 or 100 results loads */
+  /* While the next results load. The site has just jumped to the top, so the
+     sign stands high in the window. A veil over the window fades the old
+     results: fading the list itself is slow, at 100 it is 20,000 pixels tall. */
   #cleanplaats-search-loading {
     position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
+    inset: 0;
     z-index: 2147483646;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 38vh;
+    background: rgba(255, 255, 255, 0.6);
+    pointer-events: none;
+  }
+
+  html.cleanplaats-dark-mode #cleanplaats-search-loading {
+    background: rgba(26, 26, 26, 0.6);
+  }
+
+  .cleanplaats-search-loading-label {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 20px;
+    padding: 14px 22px;
     border: 1px solid var(--cpp-line);
     border-radius: 12px;
     background: var(--cpp-paper);
     box-shadow: 0 4px 16px rgba(51, 35, 31, 0.22);
     color: var(--cpp-ink);
-    font: 600 15px/1.3 var(--cpp-text);
+    font: 600 16px/1.3 var(--cpp-text);
     white-space: nowrap;
-    pointer-events: none;
   }
 
   .cleanplaats-search-loading-squares {
