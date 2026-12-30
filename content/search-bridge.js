@@ -364,7 +364,8 @@
     /**
      * The parts put together, by position. They can differ a little from what the
      * site got: an ad short, one paid ad twice, or a part that never came. What
-     * the site did get then fills the gaps, behind the ad it came after.
+     * the site did get then fills the gaps, behind the ad it came after. On a full
+     * page it takes the place of a paid ad the site did not get.
      */
     function mergeChunks(listings, chunks, offset, end) {
         const merged = [];
@@ -376,15 +377,28 @@
             merged.push(listing);
         }));
 
+        const given = new Set(listings.map(listing => listing?.itemId));
+        const lastMatch = listings.findLastIndex(listing => seen.has(listing?.itemId));
+        const endIsMissing = lastMatch >= 0 && chunks.length > 0 && !chunks.at(-1).listings;
         let at = 0;
-        listings.forEach(listing => {
+        listings.forEach((listing, index) => {
             if (seen.has(listing?.itemId)) {
-                at = merged.indexOf(merged.find(({ itemId }) => itemId === listing.itemId)) + 1;
-            } else if (listing?.itemId && merged.length < end - offset) {
-                seen.add(listing.itemId);
-                merged.splice(at, 0, listing);
-                at += 1;
+                at = merged.findIndex(({ itemId }) => itemId === listing.itemId) + 1;
+                return;
             }
+            if (!listing?.itemId) return;
+            // After everything that did come: its place is in the part that did not.
+            if (endIsMissing && index > lastMatch) at = merged.length;
+            if (merged.length >= end - offset) {
+                const extra = merged.findLastIndex(({ itemId }) => String(itemId)[0] === 'a' && !given.has(itemId));
+                if (extra < 0) return;
+                merged.splice(extra, 1);
+                // Paid places differ between two answers, so likely the same one.
+                at = extra < at ? at - 1 : extra;
+            }
+            seen.add(listing.itemId);
+            merged.splice(at, 0, listing);
+            at += 1;
         });
         return merged;
     }
@@ -417,6 +431,8 @@
     // Filling a page takes a moment, in which a newer search can be answered.
     let searchesStarted = 0;
     let categoriesFrom = 0;
+    // The search each ad was last in: one that took long knows less of it.
+    const listingsFrom = new Map();
 
     function postSearchData(data, order) {
         const categories = collectCategories(data);
@@ -426,7 +442,8 @@
             postCategories(categories);
         }
 
-        const listings = collectListings(data);
+        const listings = collectListings(data).filter(({ itemId }) => !(listingsFrom.get(itemId) > order));
+        listings.forEach(({ itemId }) => listingsFrom.set(itemId, order));
         if (!listings.length) return;
 
         buffered = buffered.concat(listings).slice(-MAX_BUFFERED);

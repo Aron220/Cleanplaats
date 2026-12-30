@@ -341,13 +341,19 @@ function initAlertsRuntime() {
 function storeAlertsToken(token) {
     cleanplaatsAlertsRuntime.token = token || '';
     clearTimeout(cleanplaatsAlertsRuntime.syncTimer);
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         // Another account has not had these filters yet, see sendAlertFilters().
         if (token) {
             browserAPI.storage.local.set({
                 [CLEANPLAATS_ALERTS_TOKEN_KEY]: token,
                 [CLEANPLAATS_ALERTS_SYNCED_KEY]: { joining: true }
-            }, resolve);
+            }, () => {
+                // Not stored is not logged in: the next page would not know of it.
+                const failed = browserAPI.runtime.lastError;
+                if (!failed) return resolve();
+                cleanplaatsAlertsRuntime.token = '';
+                reject(new Error(failed.message));
+            });
             return;
         }
         runAddOns('account', null);
@@ -599,9 +605,10 @@ function withServerFilters(filters, stored) {
  * first time after logging in, what the server has is added here as well, so
  * that whoever hid it can see it and take it back on any device.
  *
- * A login from before 3.2.0 has nothing stored about that last time. Its lists
- * were the whole truth to the server then, and what the server has more was
- * taken back here since. So that is not added here, but removed there.
+ * Only what this device knows was sent is ever removed there. Without a record
+ * of that, as with a login from before 3.2.0, what the server has more can be
+ * from another device. Something taken back just before the update may then
+ * return once, which is better than losing what someone hid elsewhere.
  */
 function sendAlertFilters() {
     const token = cleanplaatsAlertsRuntime.token;
@@ -624,7 +631,6 @@ function sendAlertFilters() {
             change.add[name] = filters[name].filter(entry => !before.has(keyOf(entry)));
             change.remove[name] = [...new Set([...before, ...(synced?.maybe?.[name] || [])])].filter(key => !now.has(key));
         });
-        const isOldLogin = (!synced || synced.oldLogin === true) && lists.some(([name]) => filters[name].length);
 
         // The answer can get lost after the server did as it was told. So until
         // it is here, what goes along may be there and may not: `maybe`.
@@ -635,26 +641,30 @@ function sendAlertFilters() {
             maybe[name] = [...new Set([...(synced?.maybe?.[name] || []), ...change.add[name].map(keyOf), ...removed])];
             sure[name] = (synced?.keys?.[name] || []).filter(key => !removed.has(key));
         });
-        keep({ ...synced, ...(isOldLogin ? { oldLogin: true } : {}), ...(synced?.keys ? { keys: sure } : {}), mark: '', maybe });
-
-        return alertsApiFetch('/api/filters', { method: 'PATCH', body: JSON.stringify(change) }).then(response => {
+        // Not sent before that is stored: without it, it could not be taken back.
+        return keep({ ...synced, ...(synced?.keys ? { keys: sure } : {}), mark: '', maybe }).then(() => {
+            // These are the changes of this login, and of no other.
+            if (cleanplaatsAlertsRuntime.token !== token) throw Object.assign(new Error('Filters not sent: another login'), { loginChanged: true });
+            return alertsApiFetch('/api/filters', { method: 'PATCH', body: JSON.stringify(change) });
+        }).then(response => {
             // Logged out, or in as someone else, while this was on its way.
             if (cleanplaatsAlertsRuntime.token !== token) return;
             const { filters: stored, maxEntriesPerList: most } = response;
 
             let sent = filters;
             let saved = Promise.resolve();
-            if (!synced?.keys && !isOldLogin) {
-                // What was taken back while this was on its way stays gone.
-                lists.forEach(([name, [, keyOf]]) => {
+            if (!synced?.keys) {
+                // What was taken back while this was on its way stays gone here,
+                // and the next round removes it there.
+                const wanted = Object.fromEntries(lists.map(([name, [, keyOf]]) => {
                     const now = new Set((CLEANPLAATS.settings[name] || []).map(keyOf));
                     const undone = new Set(filters[name].map(keyOf).filter(key => !now.has(key)));
-                    stored[name] = (stored[name] || []).filter(entry => !undone.has(keyOf(entry)));
-                });
-                sent = withServerFilters(filters, stored);
+                    return [name, (stored[name] || []).filter(entry => !undone.has(keyOf(entry)))];
+                }));
+                sent = withServerFilters(filters, wanted);
                 sent.blockedListings = getBlockedListingIds(sent.blockedListings);
                 // Something may have been hidden in the meantime, so onto what is here now.
-                applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, stored)));
+                applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, wanted)));
                 saved = saveSettings();
             }
 
@@ -670,27 +680,12 @@ function sendAlertFilters() {
                 trimmed = trimmed || (there.size >= most && keys[name].length < here.length);
             });
 
-            if (isOldLogin) {
-                // Counted as sent from here, so that the next round removes it.
-                let extra = false;
-                lists.forEach(([name, [normalize, keyOf]]) => {
-                    const here = new Set(filters[name].map(normalize).filter(Boolean).map(keyOf));
-                    const gone = (stored[name] || []).map(keyOf).filter(key => !here.has(key) && !keys[name].includes(key));
-                    keys[name].push(...gone);
-                    extra = extra || gone.length > 0;
-                });
-                if (extra) {
-                    keep({ keys });
-                    scheduleAlertFiltersSync();
-                    return;
-                }
-            }
             // Only once they are stored here: what is missing here counts as taken
             // back, and would be removed there.
             return saved.then(() => {
                 if (cleanplaatsAlertsRuntime.token !== token) return;
-                keep({ mark: alertFiltersMark(JSON.stringify(sent)), keys });
                 if (trimmed) warnAlertFiltersSize(ALERTS_TEXT.filtersTrimmedToast(most));
+                return keep({ mark: alertFiltersMark(JSON.stringify(sent)), keys });
             });
         }).catch(error => {
             if (!isAnsweredAlertsError(error)) console.error('Cleanplaats: Failed to sync filters to alerts server', error);
@@ -698,10 +693,10 @@ function sendAlertFilters() {
             // failure the user has to know about: nothing was stored, so the alerts
             // keep running on an older copy of the blocklists. Everything else is a
             // transient problem that the next page fixes by itself.
-            if (error?.status !== 400) return;
+            if (error?.status !== 400 || cleanplaatsAlertsRuntime.token !== token) return;
             // The same lists would be refused again, so only new ones are worth a try.
-            keep({ ...synced, mark });
             warnAlertFiltersSize(ALERTS_TEXT.filtersTooLargeToast);
+            return keep({ ...synced, mark }).catch(() => {});
         });
     });
 }

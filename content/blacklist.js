@@ -442,6 +442,18 @@ function listingLayoutStacksChildren(content) {
     return style.flexDirection.startsWith('column');
 }
 
+/**
+ * Whose ad it is at the moment of the click. The site gives a card another ad
+ * without making a new one, and until the next cleanup the button on it is still
+ * the one of the ad before.
+ */
+function hideSellerOfCard(listing, nameElement, lastName, ask = false) {
+    const id = getListingSellerId(listing);
+    const name = (nameElement.isConnected && getOwnText(nameElement)) || getListingSellerName(listing) || lastName;
+    if (ask && !confirm(getPanelLocaleText().blockSellerConfirm(name))) return;
+    addSellerToBlacklist(name, id);
+}
+
 function injectBlacklistButtons() {
     if (!isPageHydrated()) return;
 
@@ -522,9 +534,7 @@ function injectBlacklistButtons() {
             topRow.querySelector('.cleanplaats-blacklist-btn-mobile').onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (confirm(getPanelLocaleText().blockSellerConfirm(sellerName))) {
-                    addSellerToBlacklist(sellerName, sellerId);
-                }
+                hideSellerOfCard(listing, sellerNameEl || carSellerElement || topRow, sellerName, true);
             };
             return;
         }
@@ -550,7 +560,7 @@ function injectBlacklistButtons() {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                addSellerToBlacklist(sellerName, sellerId);
+                hideSellerOfCard(listing, sellerNameEl || carSellerElement, sellerName);
             });
 
             carSellerElement.appendChild(btn);
@@ -567,7 +577,7 @@ function injectBlacklistButtons() {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                addSellerToBlacklist(sellerName, sellerId);
+                hideSellerOfCard(listing, sellerNameEl || carSellerElement, sellerName);
             });
 
             btnRow.appendChild(btn);

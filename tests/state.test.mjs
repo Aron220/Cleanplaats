@@ -38,6 +38,7 @@ test('opening another site does not bring back its old dark mode', async () => {
 function sellerSearch(sizes, resultsPerPage) {
     const content = load(['content/shared.js', 'content/feed-sellers.js']);
     content.CLEANPLAATS.settings.resultsPerPage = resultsPerPage;
+    content.CLEANPLAATS_SELLER_ADS_GAP_MS = 0;
     const search = { content, sellerAds: content.CLEANPLAATS.runtime.sellerAds, requests: 0, fail: () => false };
     content.fetch = async url => {
         search.requests++;
@@ -89,6 +90,53 @@ test('a page of which one request fails changes nothing', async () => {
     search.fail = offset => offset === 60;
     await assert.rejects(search.content.fetchSellerAds(['5'], true));
     assert.equal(search.known('5'), 100);
+});
+
+test('a part that comes back empty forgets no ads', async () => {
+    const search = sellerSearch({ 5: 120 }, 100);
+    await search.content.fetchSellerAds(['5'], true);
+    const { fetch } = search.content;
+    search.content.fetch = async url => (url.includes('offset=30') ? { ok: true, status: 204 } : fetch(url));
+    await search.content.fetchSellerAds(['5'], true);
+    assert.equal(search.known('5'), 120);
+
+    // One ad less than the total says.
+    search.content.fetch = async url => {
+        const answer = await fetch(url);
+        return url.includes('offset=30') ? { ...answer, json: async () => { const data = await answer.json(); return { ...data, listings: data.listings.slice(1) }; } } : answer;
+    };
+    await search.content.fetchSellerAds(['5'], true);
+    assert.equal(search.known('5'), 120);
+});
+
+test('many big sellers are looked up at a pace, and a refusal is the last request', async () => {
+    const search = sellerSearch({ 5: 120 }, 100);
+    const waits = [];
+    search.content.CLEANPLAATS_SELLER_ADS_GAP_MS = 1500;
+    search.content.setTimeout = (go, ms) => { waits.push(ms); go(); };
+    for (let i = 0; i < 40; i++) await search.content.waitForSellerAdsTurn();
+    assert.equal(waits.length, 10);
+    assert.ok(waits.at(-1) > 14000 && waits.at(-1) <= 15000);
+    search.fail = offset => offset === 30;
+    await assert.rejects(search.content.fetchSellerAds(['5'], true));
+    assert.equal(search.requests, 2);
+});
+
+test('after a failed lookup no other tab starts one, but hiding a seller still works', async () => {
+    const background = load(['background/seller-ads.js'], { browserAPI: { runtime: {} } });
+    const say = message => background.answerSellerAdsMessage({ token: 'a', ...message });
+    assert.equal((await say({ action: 'sellerAds:claim', lookup: true })).granted, true);
+    await say({ action: 'sellerAds:release', failed: true });
+    assert.equal((await say({ action: 'sellerAds:claim', token: 'b', lookup: true })).granted, false);
+    assert.equal((await say({ action: 'sellerAds:claim', token: 'b' })).granted, true);
+});
+
+test('the hide button blocks whose ad is on the card now', () => {
+    const content = load(['content/shared.js', 'content/blacklist.js']);
+    const hidden = [];
+    Object.assign(content, { getListingSellerId: () => '22', addSellerToBlacklist: (...seller) => hidden.push(seller), confirm: () => true });
+    content.hideSellerOfCard({}, { isConnected: true, querySelector: () => null, textContent: ' Demi ' }, 'Demi', true);
+    assert.deepEqual(hidden, [['Demi', '22']]);
 });
 
 test('blocked sellers looked up together are all found', async () => {
@@ -160,7 +208,7 @@ function device(stored, server) {
     const content = load(['content/add-ons.js', 'content/shared.js', 'content/storage.js', 'content/settings-transfer.js', 'content/alerts.js'], {
         chrome: { runtime: { sendMessage: async () => ({ granted: true }) }, storage: { local: {
             get: (_, done) => done({ ...stored }),
-            set: (items, done) => { Object.assign(stored, items); done?.(); },
+            set: async (items, done) => { Object.assign(stored, items); done?.(); },
             remove: (keys, done) => { [keys].flat().forEach(key => delete stored[key]); done?.(); }
         } } },
         fetch: async (url, options) => {
@@ -279,16 +327,16 @@ function wordServer(terms) {
     return server;
 }
 
-test('what was taken back before updating does not return, and goes from the server as well', async () => {
-    const server = wordServer(['defect', 'gezocht']);
+test('an update never removes what another device hid', async () => {
+    const server = wordServer(['gezocht']);
     // A login of 3.1.0: a token, and nothing about what was sent.
     const phone = device({ cleanplaatsAlertsToken: 'token' }, server.answer);
     phone.cleanplaatsAlertsRuntime.token = 'token';
     phone.CLEANPLAATS.settings.blacklistedTerms.push('defect');
     await phone.save();
     await phone.save();
-    assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), ['defect']);
-    assert.deepEqual(server.terms, ['defect']);
+    assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), ['defect', 'gezocht']);
+    assert.deepEqual(server.terms, ['gezocht', 'defect']);
     const { length } = server.sent;
     await phone.save();
     assert.equal(server.sent.length, length, 'and then it is done');
@@ -302,6 +350,58 @@ test('an update on a device without lists takes over what the server has', async
     await phone.save();
     assert.deepEqual(plain(phone.CLEANPLAATS.settings.blacklistedTerms), ['defect']);
     assert.deepEqual(server.terms, ['defect']);
+});
+
+test('a word taken back during the first round goes from the server too', async () => {
+    const server = wordServer(['gezocht']);
+    let hold;
+    const phone = device({}, async (...request) => {
+        const answer = server.answer(...request);
+        if (server.sent.length === 1) await new Promise(resolve => { hold = resolve; });
+        return answer;
+    });
+    const { settings } = phone.CLEANPLAATS;
+    settings.blacklistedTerms.push('fiets');
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    settings.blacklistedTerms.pop();
+    hold();
+    await phone.save();
+    await phone.save();
+    assert.deepEqual(plain(settings.blacklistedTerms), ['gezocht']);
+    assert.deepEqual(server.terms, ['gezocht']);
+});
+
+test('nothing is sent that can not be written down first', async () => {
+    const server = wordServer([]);
+    const stored = {};
+    const phone = device(stored, server.answer);
+    await phone.storeAlertsToken('token');
+    await phone.save();
+    const { set } = phone.chrome.storage.local;
+    phone.chrome.storage.local.set = async () => { throw new Error('full'); };
+    phone.console = { error() {} };
+    phone.CLEANPLAATS.settings.blacklistedTerms.push('fiets');
+    await phone.save();
+    assert.equal(server.sent.length, 1);
+    phone.chrome.storage.local.set = set;
+    await phone.save();
+    assert.deepEqual(server.terms, ['fiets']);
+});
+
+test('a late refusal leaves the record of another login alone', async () => {
+    const stored = {};
+    let refuse;
+    const phone = device(stored, () => new Promise(resolve => { refuse = () => resolve({ status: 400, body: {} }); }));
+    phone.console = { error() {} };
+    phone.CLEANPLAATS.settings.blacklistedTerms.push('fiets');
+    await phone.storeAlertsToken('a');
+    await phone.save();
+    await phone.storeAlertsToken('');
+    await phone.storeAlertsToken('b');
+    refuse();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(plain(stored.cleanplaatsAlertsSynced), { joining: true });
 });
 
 test('a word whose answer got lost can still be taken back', async () => {

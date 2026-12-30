@@ -7,9 +7,10 @@ function parseHashOptions(hashStr) {
     if (!hashStr || hashStr.length < 2) return options;
     const hashKeysValues = hashStr.substring(1).split('|');
     for (let i = 0; i < hashKeysValues.length; ++i) {
-        const keyValue = hashKeysValues[i].split(':');
-        if (keyValue.length !== 2) continue;
-        options[keyValue[0]] = keyValue[1];
+        // Up to the first colon: a search term can have one itself.
+        const colon = hashKeysValues[i].indexOf(':');
+        if (colon < 1) continue;
+        options[hashKeysValues[i].slice(0, colon)] = hashKeysValues[i].slice(colon + 1);
     }
     return options;
 }
@@ -181,7 +182,13 @@ async function replaceTabUrl(tabId, fromUrl, newUrl) {
     } catch (error) {
         // A page from before this version was installed: nobody listens there.
     }
-    browserAPI.tabs.update(tabId, { url: newUrl });
+    try {
+        // Not when it has gone on to another page, or is closed.
+        const { url } = await browserAPI.tabs.get(tabId);
+        if (url === fromUrl) await browserAPI.tabs.update(tabId, { url: newUrl });
+    } catch (error) {
+        console.warn('Cleanplaats: Could not correct the address of a tab', error);
+    }
 }
 
 async function handleHistoryStateUpdated(details) {

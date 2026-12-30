@@ -74,6 +74,13 @@ var CLEANPLAATS_SELLER_ADS_BATCH_SIZE = 20;
 var CLEANPLAATS_SELLER_ADS_REQUEST_SIZE = 30;
 var CLEANPLAATS_SELLER_ADS_PAGE_SIZE = 120;
 
+// Somebody with many big sellers on their list needs hundreds of requests at
+// once, and the site refuses a visitor who asks too much in a minute, their own
+// searches included. So after BURST of them each waits until GAP_MS after the
+// one before it: at most 70 in the first minute, and 40 in each after that.
+var CLEANPLAATS_SELLER_ADS_BURST = 30;
+var CLEANPLAATS_SELLER_ADS_GAP_MS = 1500;
+
 // How often the two kinds of request above run. Both are only checked while
 // the feed is on screen and changing, so a homepage left alone costs nothing.
 var CLEANPLAATS_SELLER_ADS_QUICK_MAX_AGE_MS = 5 * 60 * 1000;
@@ -244,8 +251,8 @@ function flushSellerAds() {
         });
 }
 
-function releaseSellerAdsLease(token) {
-    sendSellerAdsMessage({ action: 'sellerAds:release', token }).catch(error => {
+function releaseSellerAdsLease(token, failed = false) {
+    sendSellerAdsMessage({ action: 'sellerAds:release', token, failed }).catch(error => {
         console.warn('Cleanplaats: Failed to hand back the ads of blocked sellers', error);
     });
 }
@@ -273,7 +280,7 @@ window.addEventListener('pagehide', () => {
 async function withSellerAdsLock(work, ifAvailable = false) {
     const runtime = CLEANPLAATS.runtime;
     const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const claim = () => sendSellerAdsMessage({ action: 'sellerAds:claim', token }).then(answer => answer.granted);
+    const claim = () => sendSellerAdsMessage({ action: 'sellerAds:claim', token, lookup: ifAvailable }).then(answer => answer.granted);
 
     while (!(await claim())) {
         if (ifAvailable) return false;
@@ -281,13 +288,17 @@ async function withSellerAdsLock(work, ifAvailable = false) {
     }
 
     runtime.sellerAdsLeaseToken = token;
+    let failed = false;
     try {
         if (await syncSellerAds()) scheduleCleanup();
         await work();
+    } catch (error) {
+        failed = ifAvailable;
+        throw error;
     } finally {
         if (runtime.sellerAdsSaveTimer) await flushSellerAds();
         if (runtime.sellerAdsLeaseToken === token) runtime.sellerAdsLeaseToken = '';
-        releaseSellerAdsLease(token);
+        releaseSellerAdsLease(token, failed);
     }
     return true;
 }
@@ -623,14 +634,14 @@ async function runQuickLooks() {
 // over on the sellers it follows further back, see updateSellerChains().
 async function fetchSellerAds(sellerIds, full) {
     const pageSize = full ? CLEANPLAATS_SELLER_ADS_PAGE_SIZE : CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
-    const { listings, total } = await fetchSellerAdsPage(sellerIds, 0, pageSize);
+    const { listings, total, short } = await fetchSellerAdsPage(sellerIds, 0, pageSize);
     const { ads, quickAt, sizes } = CLEANPLAATS.runtime.sellerAds;
     const adsOfSeller = groupSellerAds(listings, sellerIds);
 
     // In a full check, a seller on their own gets their newest page, however
     // many ads they have.
     const own = full && sellerIds.length === 1;
-    const complete = own || total <= pageSize;
+    const complete = !short && (own || total <= pageSize);
     const followed = updateSellerChains(adsOfSeller, own ? total : 0, full);
 
     // A complete answer replaces what was known, so ads that left the site drop
@@ -663,6 +674,14 @@ async function fetchSellerAds(sellerIds, full) {
     if (complete) {
         adsPerSeller.forEach((count, sellerId) => {
             sizes[sellerId] = count;
+        });
+        return [];
+    }
+
+    // It would have fitted, so asking about fewer sellers does not help.
+    if (total <= pageSize) {
+        adsPerSeller.forEach((count, sellerId) => {
+            sizes[sellerId] = Math.max(count, sizes[sellerId] || 0);
         });
         return [];
     }
@@ -827,6 +846,7 @@ async function findSellerIdsByName(name) {
     });
 
     const adsPerSeller = new Map();
+    await waitForSellerAdsTurn();
     (await searchForSellerAds(params)).listings.forEach(listing => {
         const sellerId = String(listing?.sellerInformation?.sellerId ?? '');
         const sellerName = String(listing?.sellerInformation?.sellerName || '').trim();
@@ -843,8 +863,10 @@ async function findSellerIdsByName(name) {
 
 // The ads of these sellers from offset on, newest first, as many as pageSize. The
 // first request says how many there are, and only what is left of the page is
-// asked for after it. One that fails fails the whole page: half an answer would
-// pass for ads that left the site.
+// asked for after it, one at a time, so that a refusal is the last. One that
+// fails fails the whole page: half an answer would pass for ads that left the
+// site. `short` is when there are fewer ads than the total says, or a part was
+// another than asked for.
 async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
     const step = CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
     const ask = start => {
@@ -860,21 +882,34 @@ async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
         // Last in the URL: it keeps the background's limit rule off this
         // request, see API_CHUNK_MARKER in background/shared.js.
         params.append('part', '1');
-        return searchForSellerAds(params);
+        return waitForSellerAdsTurn().then(() => searchForSellerAds(params));
     };
 
     const first = await ask(offset);
-    const rest = [];
+    const answers = [first];
+    let short = false;
     for (let start = offset + step; start < Math.min(offset + pageSize, first.total); start += step) {
-        rest.push(ask(start));
+        const answer = await ask(start);
+        answers.push(answer);
+        short = short || (answer.offset !== null && answer.offset !== start);
     }
 
     // An ad placed in between moves the others a place down, into the next answer.
     const byId = new Map();
-    [first, ...await Promise.all(rest)].forEach(answer => answer.listings.forEach(listing => {
+    answers.forEach(answer => answer.listings.forEach(listing => {
         if (!byId.has(listing?.itemId)) byId.set(listing?.itemId, listing);
     }));
-    return { listings: [...byId.values()], total: first.total };
+    short = short || byId.size < Math.min(first.total - offset, pageSize);
+    return { listings: [...byId.values()], total: first.total, short };
+}
+
+var sellerAdsNextTurn = 0;
+
+function waitForSellerAdsTurn() {
+    const now = Date.now();
+    const turn = Math.max(sellerAdsNextTurn, now - (CLEANPLAATS_SELLER_ADS_BURST - 1) * CLEANPLAATS_SELLER_ADS_GAP_MS);
+    sellerAdsNextTurn = turn + CLEANPLAATS_SELLER_ADS_GAP_MS;
+    return turn > now ? new Promise(resolve => setTimeout(resolve, turn - now)) : Promise.resolve();
 }
 
 // Without cookies, like the seller-profile request: the user did not make this
@@ -888,13 +923,15 @@ async function searchForSellerAds(params) {
     });
 
     // 204 is how the endpoint says it found nothing.
-    if (response.status === 204) return { listings: [], total: 0 };
+    if (response.status === 204) return { listings: [], total: 0, offset: null };
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
     const data = await response.json();
     const listings = [...(data?.topBlock || []), ...(data?.listings || [])];
     const total = Number(data?.totalResultCount);
-    return { listings, total: Number.isFinite(total) ? total : listings.length };
+    // Where the answer says it starts, which an old limit rule can have moved.
+    const offset = data?.searchRequest?.pagination?.offset;
+    return { listings, total: Number.isFinite(total) ? total : listings.length, offset: Number.isFinite(offset) ? offset : null };
 }
 
 // Sellers that are no longer blocked drop out, so the stored copy does not grow
