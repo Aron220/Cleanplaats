@@ -1407,7 +1407,6 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
         highlights: [
             'Met de terugknop van je browser kom je weer gewoon terug op de vorige pagina.',
             'Bladeren met 50 of 100 resultaten per pagina gaat sneller.',
-            'Een verkoper of woord dat je niet meer verbergt, komt na een update niet meer terug in je lijst.',
             'De tellers in het paneel kloppen weer met wat er op de pagina is verborgen.',
             'De lijsten met wat je hebt verborgen passen nu ook op een klein scherm.'
         ],
@@ -1644,7 +1643,6 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
         highlights: [
             'Le bouton Retour de votre navigateur vous ramène de nouveau à la page précédente.',
             'Parcourir les pages avec 50 ou 100 résultats est plus rapide.',
-            'Un vendeur ou un mot que vous ne masquez plus ne revient plus dans votre liste après une mise à jour.',
             'Les compteurs du panneau correspondent de nouveau à ce qui est masqué sur la page.',
             'Les listes de ce que vous avez masqué tiennent maintenant aussi sur un petit écran.'
         ],
