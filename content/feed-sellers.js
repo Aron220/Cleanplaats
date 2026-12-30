@@ -15,17 +15,20 @@
  * The hundred newest ads of each seller are enough. Even the personalised "Voor
  * jou" of a logged-in account, which also picks older ads, had every one of 160
  * cards from 69 sellers among the hundred newest of its own seller. Getting
- * exactly that takes care, though: the endpoint returns one page of a hundred
- * for all the sellers in a request together, and one busy seller fills it on
- * their own. So there are two kinds of request:
+ * those takes care, though. One answer holds at most 30 ads from private
+ * sellers, whatever limit asks for, so a page of 120 here is up to four
+ * requests, see searchForSellerAds(). And it is one page for all the sellers in
+ * it together, which one busy seller fills on their own. So there are two kinds
+ * of lookup:
  *
- * - A full check, every few hours: each seller's own hundred newest, with the
- *   sellers grouped so that every request comes back complete. A seller with
- *   more ads than fit on a page gets a request of their own.
+ * - A full check, every few hours: each seller's own newest page, with the
+ *   sellers grouped so that every page comes back complete. A seller with more
+ *   ads than fit on one gets a page of their own.
  * - A quick look, every few minutes while the feed is in use: twenty sellers
- *   per request, for the hundred newest among them. That catches what they
+ *   per request, for the 30 newest ads among them. That catches what they
  *   placed since the full check, and the busiest sellers, who place the most,
- *   are the ones it covers best.
+ *   are the ones it covers best. It stays one request, because someone who
+ *   blocks a common name can have well over a thousand sellers here.
  *
  * The hundred newest are not enough for a seller who uploads in bulk. One
  * seller of postcards had 57,851 ads and placed a thousand a day, and since
@@ -34,7 +37,7 @@
  * past the hundred newest. So a seller with more ads than fit on a page is
  * followed further back, see fetchDeeperSellerAds(), one page at a time and
  * only once the feed has got to the oldest of the ads known so far. That costs
- * a request per hundred or so of their cards the site itself loaded, however
+ * a request per 30 or so of their cards the site itself loaded, however
  * many ads they have in all, and nothing for a seller who never fills a feed.
  *
  * Hiding that many cards has a cost of its own. The feed loads its next page
@@ -63,17 +66,13 @@
  * note points at it once, see maybeShowFeedSellerHint().
  */
 
-// The search endpoint answers a 500 for more sellers than this in one request,
-// and a 400 for more results than this on one page.
+// The search endpoint answers a 500 for more sellers than this in one request.
 var CLEANPLAATS_SELLER_ADS_BATCH_SIZE = 20;
 
-// A hundred results a page, or fifty: with "Resultaten per pagina" on 50 the
-// background rewrites the limit of every search request, ours included (see
-// updateApiRequestRules()). Counting on a hundred then takes half of a seller's
-// ads for all of them.
-function getSellerAdsPageSize() {
-    return Number(CLEANPLAATS.settings.resultsPerPage) === 50 ? 50 : 100;
-}
+// What one request can hold, see the top of this file, and how many ads a full
+// check or a step further back takes in at once.
+var CLEANPLAATS_SELLER_ADS_REQUEST_SIZE = 30;
+var CLEANPLAATS_SELLER_ADS_PAGE_SIZE = 120;
 
 // How often the two kinds of request above run. Both are only checked while
 // the feed is on screen and changing, so a homepage left alone costs nothing.
@@ -84,7 +83,7 @@ var CLEANPLAATS_SELLER_ADS_FULL_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 // times over per group. What is still incomplete then waits for the next full
 // check, grouped by what this one learned, and the quick looks cover it until
 // then.
-var CLEANPLAATS_SELLER_ADS_MAX_SPLIT_ROUNDS = 3;
+var CLEANPLAATS_SELLER_ADS_MAX_SPLIT_ROUNDS = 6;
 
 // Following a seller further back, see fetchDeeperSellerAds(). The endpoint
 // answers nothing past the 5000th result. EDGE is how many of the oldest known
@@ -560,7 +559,7 @@ function planFullChecks(sellerIds) {
 
     sellerIds.filter(isKnown).sort((a, b) => sizes[b] - sizes[a]).forEach(id => {
         const group = groups.find(g => g.ids.length < CLEANPLAATS_SELLER_ADS_BATCH_SIZE
-            && g.size + sizes[id] <= getSellerAdsPageSize());
+            && g.size + sizes[id] <= CLEANPLAATS_SELLER_ADS_PAGE_SIZE);
 
         if (group) {
             group.ids.push(id);
@@ -623,26 +622,19 @@ async function runQuickLooks() {
 // them, and otherwise the sellers who took up the page. A full check starts
 // over on the sellers it follows further back, see updateSellerChains().
 async function fetchSellerAds(sellerIds, full) {
-    const params = new URLSearchParams({
-        limit: String(getSellerAdsPageSize()),
-        offset: '0',
-        // Newest first, because that is what the feed leans towards.
-        sortBy: 'SORT_INDEX',
-        sortOrder: 'DECREASING',
-        viewOptions: 'list-view'
-    });
-    sellerIds.forEach(id => params.append('sellerIds[]', id));
-
-    const { listings, total } = await searchForSellerAds(params);
+    const pageSize = full ? CLEANPLAATS_SELLER_ADS_PAGE_SIZE : CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
+    const { listings, total } = await fetchSellerAdsPage(sellerIds, 0, pageSize);
     const { ads, quickAt, sizes } = CLEANPLAATS.runtime.sellerAds;
     const adsOfSeller = groupSellerAds(listings, sellerIds);
 
-    // A seller on their own gets their hundred newest, however many they have.
-    const complete = sellerIds.length === 1 || total <= getSellerAdsPageSize();
-    const followed = updateSellerChains(adsOfSeller, sellerIds.length === 1 ? total : 0, full);
+    // In a full check, a seller on their own gets their newest page, however
+    // many ads they have.
+    const own = full && sellerIds.length === 1;
+    const complete = own || total <= pageSize;
+    const followed = updateSellerChains(adsOfSeller, own ? total : 0, full);
 
     // A complete answer replaces what was known, so ads that left the site drop
-    // out and the stored copy stays at a hundred per seller. An incomplete one
+    // out and the stored copy stays at a page per seller. An incomplete one
     // only adds: it says nothing about the ads it had no room for. Neither
     // touches the older ads of a seller followed further back, as long as this
     // answer still connects to them, and when it does not they stay for a day
@@ -676,7 +668,7 @@ async function fetchSellerAds(sellerIds, full) {
     }
 
     // More than their share of the page, or else whoever took the most of it.
-    const fairShare = getSellerAdsPageSize() / sellerIds.length;
+    const fairShare = pageSize / sellerIds.length;
     const byCount = [...adsPerSeller].sort((a, b) => b[1] - a[1]);
     const busy = byCount.filter(([, count]) => count > fairShare).map(([sellerId]) => sellerId);
     return busy.length ? busy : [byCount[0][0]];
@@ -723,8 +715,8 @@ function getChainEdge(listings) {
 }
 
 // Which sellers are followed further back than this answer reaches, after it.
-// A seller is, once a request of their own shows they have more ads than it
-// held. They stay followed while the newest ads in each later answer still
+// A seller is, once a full check of their own shows they have more ads than fit
+// on its page. They stay followed while the newest ads in each later answer still
 // include one of the newest of the answer before: then nothing was placed in
 // between that is not known. Otherwise, after more than a page of new ads, or
 // at a full check, the chain starts over from this answer, and the older ads
@@ -756,10 +748,10 @@ function updateSellerChains(adsOfSeller, ownTotal, full) {
         if (chain && !ownTotal) delete fullAt[sellerId];
 
         delete chains[sellerId];
-        if (ownTotal > listings.length && listings.length) {
+        if (ownTotal > CLEANPLAATS_SELLER_ADS_PAGE_SIZE && listings.length) {
             chains[sellerId] = {
                 head: itemIds.slice(0, CLEANPLAATS_SELLER_ADS_HEAD),
-                next: listings.length,
+                next: CLEANPLAATS_SELLER_ADS_PAGE_SIZE,
                 edge: getChainEdge(listings),
                 done: false
             };
@@ -779,28 +771,22 @@ function updateSellerChains(adsOfSeller, ownTotal, full) {
 // as left, which over the minutes between two pages is next to nothing.
 async function fetchDeeperSellerAds(sellerId) {
     const chain = CLEANPLAATS.runtime.sellerAds.chains[sellerId];
-    const pageSize = getSellerAdsPageSize();
-    const offset = Math.floor(chain.next / pageSize) * pageSize;
+    const pageSize = CLEANPLAATS_SELLER_ADS_PAGE_SIZE;
+    // Copies saved by an older version count in other steps.
+    const offset = Math.floor(chain.next / CLEANPLAATS_SELLER_ADS_REQUEST_SIZE) * CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
 
     if (offset + pageSize > CLEANPLAATS_SELLER_ADS_MAX_DEPTH) {
         chain.done = true;
         return;
     }
 
-    const params = new URLSearchParams({
-        limit: String(pageSize),
-        offset: String(offset),
-        sortBy: 'SORT_INDEX',
-        sortOrder: 'DECREASING',
-        viewOptions: 'list-view'
-    });
-    params.append('sellerIds[]', sellerId);
-
-    const listings = groupSellerAds((await searchForSellerAds(params)).listings, [sellerId]).get(sellerId);
+    const { listings: found, total } = await fetchSellerAdsPage([sellerId], offset, pageSize);
+    const listings = groupSellerAds(found, [sellerId]).get(sellerId);
     storeSellerAds(sellerId, listings);
-    chain.next = offset + listings.length;
+    // By the total, not by how many came back: an answer can be an ad short.
+    chain.next = offset + pageSize;
     if (listings.length) chain.edge = getChainEdge(listings);
-    chain.done = listings.length < pageSize || chain.next >= CLEANPLAATS_SELLER_ADS_MAX_DEPTH;
+    chain.done = !listings.length || chain.next >= Math.min(total, CLEANPLAATS_SELLER_ADS_MAX_DEPTH);
 }
 
 // The sellers whose oldest known ads the feed has loaded, so that the cards
@@ -853,6 +839,42 @@ async function findSellerIdsByName(name) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, CLEANPLAATS_SELLER_NAME_MAX_IDS)
         .map(([sellerId]) => sellerId);
+}
+
+// The ads of these sellers from offset on, newest first, as many as pageSize. The
+// first request says how many there are, and only what is left of the page is
+// asked for after it. One that fails fails the whole page: half an answer would
+// pass for ads that left the site.
+async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
+    const step = CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
+    const ask = start => {
+        const params = new URLSearchParams({
+            limit: String(step),
+            offset: String(start),
+            // Newest first, because that is what the feed leans towards.
+            sortBy: 'SORT_INDEX',
+            sortOrder: 'DECREASING',
+            viewOptions: 'list-view'
+        });
+        sellerIds.forEach(id => params.append('sellerIds[]', id));
+        // Last in the URL: it keeps the background's limit rule off this
+        // request, see API_CHUNK_MARKER in background/shared.js.
+        params.append('part', '1');
+        return searchForSellerAds(params);
+    };
+
+    const first = await ask(offset);
+    const rest = [];
+    for (let start = offset + step; start < Math.min(offset + pageSize, first.total); start += step) {
+        rest.push(ask(start));
+    }
+
+    // An ad placed in between moves the others a place down, into the next answer.
+    const byId = new Map();
+    [first, ...await Promise.all(rest)].forEach(answer => answer.listings.forEach(listing => {
+        if (!byId.has(listing?.itemId)) byId.set(listing?.itemId, listing);
+    }));
+    return { listings: [...byId.values()], total: first.total };
 }
 
 // Without cookies, like the seller-profile request: the user did not make this
