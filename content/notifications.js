@@ -357,10 +357,7 @@ function updateSearchLoadingSign(isLoading) {
         const squares = document.createElement('span');
         squares.className = 'cleanplaats-search-loading-squares';
         squares.append(...[1, 2, 3].map(() => document.createElement('i')));
-        const label = document.createElement('div');
-        label.className = 'cleanplaats-search-loading-label';
-        label.append(squares, getPanelLocaleText().searchLoading);
-        newSign.append(label);
+        newSign.append(squares, getPanelLocaleText().searchLoading);
         document.body.appendChild(newSign);
     }, Number(CLEANPLAATS.settings.resultsPerPage) > 30 ? SEARCH_LOADING_SHOW_AFTER_MS : SEARCH_LOADING_SHOW_AFTER_AT_30_MS);
 }

@@ -1115,36 +1115,34 @@
   }
 
   /* While the next results load. The site has just jumped to the top, so the
-     sign stands high in the window. A veil over the window fades the old
-     results: fading the list itself is slow, at 100 it is 20,000 pixels tall. */
+     sign stands there too: just under the site's header, above the first ad. */
   #cleanplaats-search-loading {
     position: fixed;
-    inset: 0;
+    top: 164px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 2147483646;
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 38vh;
-    background: rgba(255, 255, 255, 0.6);
-    pointer-events: none;
-  }
-
-  html.cleanplaats-dark-mode #cleanplaats-search-loading {
-    background: rgba(26, 26, 26, 0.6);
-  }
-
-  .cleanplaats-search-loading-label {
-    display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 22px;
+    gap: 10px;
+    padding: 9px 16px;
     border: 1px solid var(--cpp-line);
     border-radius: 12px;
     background: var(--cpp-paper);
-    box-shadow: 0 4px 16px rgba(51, 35, 31, 0.22);
+    box-shadow: 0 2px 10px rgba(51, 35, 31, 0.16);
     color: var(--cpp-ink);
-    font: 600 16px/1.3 var(--cpp-text);
+    font: 600 14px/1.3 var(--cpp-text);
     white-space: nowrap;
+    pointer-events: none;
+    animation: cleanplaats-alerts-fade-in 0.25s ease;
+  }
+
+  /* A phone has no room there, and shows the bottom at a glance anyway. */
+  @media (max-width: 600px) {
+    #cleanplaats-search-loading {
+      top: auto;
+      bottom: 24px;
+    }
   }
 
   .cleanplaats-search-loading-squares {
@@ -1155,8 +1153,8 @@
   /* Only the colour changes and nothing moves, so this also runs for people who
      asked for less motion. */
   .cleanplaats-search-loading-squares i {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     background: #f1903c;
     animation: cleanplaats-search-loading 0.9s steps(3) infinite;
   }
