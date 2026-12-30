@@ -395,11 +395,7 @@ function showCategoriesModal(triggerButton) {
     }
 
     cleanplaatsCategoryPicker = { main: '', subs: [], filter: '' };
-    cleanplaatsCategoriesModalBottom = triggerButton
-        ? window.innerHeight - triggerButton.getBoundingClientRect().top + 8
-        : null;
-    modal.style.removeProperty('top');
-    modal.style.display = 'block';
+    placePanelModal(modal, triggerButton);
     renderCategoriesModal();
 
     // The names of the categories on this page come with the main list, so
@@ -414,17 +410,25 @@ function showCategoriesModal(triggerButton) {
 
 var cleanplaatsMainCategoriesFailed = false;
 
-// Where the modal wants to sit: just above the button that opened it. Null
+// Where each window wants to sit: just above the button that opened it. Null
 // leaves it to the stylesheet.
-var cleanplaatsCategoriesModalBottom = null;
+var cleanplaatsModalBottoms = {};
 
-// The modal hangs above its button, and this one is tall: in a short window,
-// or with the button high on screen, that put its top above the viewport with
-// no way to scroll to it. So it is never taller than the window, and slides
-// down as far as it has to. Runs after every render, since the height changes
-// with the lists.
-function fitCategoriesModalToViewport() {
-    const modal = document.getElementById('cleanplaats-categories-modal');
+function placePanelModal(modal, triggerButton) {
+    cleanplaatsModalBottoms[modal.id] = triggerButton
+        ? window.innerHeight - triggerButton.getBoundingClientRect().top + 8
+        : null;
+    modal.style.removeProperty('top');
+    modal.style.display = 'block';
+    fitPanelModal(modal);
+}
+
+// A window hangs above its button, and can be tall: in a short window, or with
+// the button high on screen, that put its top above the viewport with no way to
+// scroll to it. So it is never taller than the window, and slides down as far
+// as it has to. Runs after every render, since the height changes with the
+// lists.
+function fitPanelModal(modal) {
     if (!modal || modal.style.display !== 'block') return;
 
     const margin = 8;
@@ -432,13 +436,13 @@ function fitCategoriesModalToViewport() {
     const style = getComputedStyle(modal);
     const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
     modal.style.maxHeight = `${Math.max(120, window.innerHeight - margin * 2 - padding)}px`;
-    if (cleanplaatsCategoriesModalBottom === null) return;
+    let bottom = cleanplaatsModalBottoms[modal.id] ?? null;
+    if (bottom === null) return;
 
     // Measured rather than calculated: what "bottom" counts from is the
     // panel's business, and it is not always the edge of the window.
     // The button can also be scrolled out of sight inside the panel, which
     // would hang the modal below the window instead of above it.
-    let bottom = cleanplaatsCategoriesModalBottom;
     modal.style.bottom = `${bottom}px`;
     const rect = modal.getBoundingClientRect();
     const underBottom = rect.bottom - (window.innerHeight - margin);
@@ -448,7 +452,9 @@ function fitCategoriesModalToViewport() {
     modal.style.bottom = `${bottom}px`;
 }
 
-window.addEventListener('resize', fitCategoriesModalToViewport);
+window.addEventListener('resize', () => {
+    CLEANPLAATS_PANEL_MODAL_IDS.forEach(id => fitPanelModal(document.getElementById(id)));
+});
 
 // Called when settings or the search change while the modal is open.
 function updateCategoriesModal() {
@@ -614,7 +620,7 @@ function renderCategoriesModal() {
     };
 
     paintCategoryPicker();
-    fitCategoriesModalToViewport();
+    fitPanelModal(document.getElementById('cleanplaats-categories-modal'));
     restoreCategoryPickerFocus();
 }
 
@@ -636,7 +642,7 @@ function pickCategoryMain(id) {
         .then(() => {
             if (cleanplaatsCategoryPicker.main !== id) return;
             paintCategoryPicker();
-            fitCategoriesModalToViewport();
+            fitPanelModal(document.getElementById('cleanplaats-categories-modal'));
             // In a short window the list and the button end up below the
             // fold of the modal; bring them up once there is something to see.
             const add = document.getElementById('cleanplaats-category-add');

@@ -90,6 +90,17 @@ async function initialize() {
         console.error('Cleanplaats: Error setting up onReferenceFragmentUpdated listener:', error);
     }
 
+    // Before reading too: what is saved in the meantime would be missed.
+    try {
+        if (browserAPI.storage.onChanged.hasListener(handleStorageChanges)) {
+            browserAPI.storage.onChanged.removeListener(handleStorageChanges);
+        }
+        browserAPI.storage.onChanged.addListener(handleStorageChanges);
+        console.log('Cleanplaats: Added storage.onChanged listener.');
+    } catch (error) {
+        console.error('Cleanplaats: Error setting up storage listener:', error);
+    }
+
     // Promise-style storage access works in both Chrome MV3 and Firefox.
     try {
         const result = await browserAPI.storage.local.get(['cleanplaatsSettings']);
@@ -133,16 +144,6 @@ async function initialize() {
         } catch (e) {
             console.warn('Cleanplaats: Could not remove old webRequest listeners.', e);
         }
-    }
-
-    try {
-        if (browserAPI.storage.onChanged.hasListener(handleStorageChanges)) {
-            browserAPI.storage.onChanged.removeListener(handleStorageChanges);
-        }
-        browserAPI.storage.onChanged.addListener(handleStorageChanges);
-        console.log('Cleanplaats: Added storage.onChanged listener.');
-    } catch (error) {
-        console.error('Cleanplaats: Error setting up storage listener:', error);
     }
 
     console.log('Cleanplaats: All listeners registered. Ready.');

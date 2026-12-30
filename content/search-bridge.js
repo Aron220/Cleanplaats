@@ -281,19 +281,56 @@
     // The marker keeps the background's limit rule off these requests, see
     // API_CHUNK_MARKER in background/shared.js. It has to come last in the URL.
     const CHUNK_MARKER = ['part', '1'];
-    const CHUNK_TIMEOUT_MS = 8000;
+    // How long the page waits for these after its own answer came in, and when
+    // one that hangs is asked for once more: an ad left out is on no other page.
+    const CHUNK_WAIT_MS = 8000;
+    const CHUNK_AGAIN_MS = 2500;
+    // The search answered last, without its offset, with the limit the server
+    // used, how many ads there are and whether the page had to be filled.
+    let lastSearch = { key: '', limit: 0, total: 0, wasShort: false };
+
+    function getSearchKey(requestUrl) {
+        const url = new URL(requestUrl, location.origin);
+        url.searchParams.delete('offset');
+        return url.href;
+    }
+
+    /** Where the requests for 30 start that together hold these ads. */
+    function getChunkStarts(offset, end) {
+        // The API rounds an offset down to a multiple of the limit.
+        const starts = [];
+        for (let start = Math.floor(offset / SITE_PAGE_SIZE) * SITE_PAGE_SIZE; start < end; start += SITE_PAGE_SIZE) {
+            starts.push(start);
+        }
+        return starts;
+    }
+
+    /**
+     * On to another page of the same search: how many ads there are is known, so
+     * the missing ones can be asked for along with the page instead of after it.
+     */
+    function fetchChunksAhead(requestUrl, signal) {
+        const ahead = new Map();
+        const { key, limit, total, wasShort } = lastSearch;
+        if (!wasShort || getSearchKey(requestUrl) !== key) return ahead;
+
+        // The server's own rounding. A wrong guess costs a request and no more:
+        // each part says for itself where it starts.
+        const asked = Number(new URL(requestUrl, location.origin).searchParams.get('offset')) || 0;
+        const offset = Math.floor(asked / limit) * limit;
+        getChunkStarts(offset, Math.min(offset + limit, total))
+            .forEach(start => ahead.set(start, fetchChunk(requestUrl, start, signal)));
+        return ahead;
+    }
 
     /** Its listings, or null when they are not the ones asked for. */
-    function fetchChunk(requestUrl, start, signal) {
+    function askChunk(requestUrl, start, signal) {
         const chunkUrl = new URL(requestUrl, location.origin);
         chunkUrl.searchParams.set('limit', String(SITE_PAGE_SIZE));
         chunkUrl.searchParams.set('offset', String(start));
         chunkUrl.searchParams.delete(CHUNK_MARKER[0]);
         chunkUrl.searchParams.append(...CHUNK_MARKER);
-        return originalFetch(chunkUrl.href, {
-            credentials: 'same-origin',
-            signal: signal && AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(CHUNK_TIMEOUT_MS)]) : AbortSignal.timeout(CHUNK_TIMEOUT_MS)
-        })
+        return originalFetch(chunkUrl.href, { credentials: 'same-origin', signal })
             .then(response => response.ok ? response.json() : null)
             .then(chunk => {
                 // Right after an update the old limit rule can still be there, and
@@ -305,8 +342,55 @@
             .catch(() => ({ start, listings: null }));
     }
 
+    /** The same, asked a second time next to the first when that one hangs. */
+    function fetchChunk(requestUrl, start, signal) {
+        return new Promise(resolve => {
+            let open = 1;
+            const settle = chunk => {
+                open -= 1;
+                if (!chunk.listings && open > 0) return;
+                clearTimeout(timer);
+                resolve(chunk);
+            };
+            const timer = setTimeout(() => {
+                if (signal.aborted) return;
+                open += 1;
+                askChunk(requestUrl, start, signal).then(settle);
+            }, CHUNK_AGAIN_MS);
+            askChunk(requestUrl, start, signal).then(settle);
+        });
+    }
+
+    /**
+     * The parts put together, by position. They can differ a little from what the
+     * site got: an ad short, one paid ad twice, or a part that never came. What
+     * the site did get then fills the gaps, behind the ad it came after.
+     */
+    function mergeChunks(listings, chunks, offset, end) {
+        const merged = [];
+        const seen = new Set();
+        chunks.forEach(chunk => chunk.listings?.forEach((listing, index) => {
+            const position = chunk.start + index;
+            if (position < offset || position >= end || !listing?.itemId || seen.has(listing.itemId)) return;
+            seen.add(listing.itemId);
+            merged.push(listing);
+        }));
+
+        let at = 0;
+        listings.forEach(listing => {
+            if (seen.has(listing?.itemId)) {
+                at = merged.indexOf(merged.find(({ itemId }) => itemId === listing.itemId)) + 1;
+            } else if (listing?.itemId && merged.length < end - offset) {
+                seen.add(listing.itemId);
+                merged.splice(at, 0, listing);
+                at += 1;
+            }
+        });
+        return merged;
+    }
+
     // The same answer with the missing ads added, or null when there are none.
-    async function fillShortPage(requestUrl, data, signal) {
+    async function fillShortPage(requestUrl, data, signal, ahead) {
         // The limit rule may have raised the limit after the site asked, so the
         // server's echo of the request it answered decides, not the URL.
         const listings = Array.isArray(data?.listings) ? data.listings : [];
@@ -316,31 +400,28 @@
         const end = Math.min(offset + limit, Number(data?.totalResultCount) || 0);
         if (!(limit > SITE_PAGE_SIZE) || !listings.length || listings.length >= end - offset) return null;
 
-        // The API rounds an offset down to a multiple of the limit.
-        const starts = [];
-        for (let start = Math.floor(offset / SITE_PAGE_SIZE) * SITE_PAGE_SIZE; start < end; start += SITE_PAGE_SIZE) {
-            starts.push(start);
-        }
-        const chunks = await Promise.all(starts.map(start => fetchChunk(requestUrl, start, signal)));
+        // One that takes too long counts as missing.
+        let timer = 0;
+        const late = new Promise(resolve => { timer = setTimeout(resolve, CHUNK_WAIT_MS); });
+        const chunks = await Promise.all(getChunkStarts(offset, end).map(start => Promise.race([
+            ahead.get(start) || fetchChunk(requestUrl, start, signal),
+            late.then(() => ({ start, listings: null }))
+        ])));
+        clearTimeout(timer);
 
-        // Now and then a chunk is an ad short or repeats a paid one. That costs
-        // the page that one ad, not everything after it.
-        const merged = new Map();
-        // With a chunk missing, what the site did get goes first: that is the top
-        // of the page, and it may be just what is missing.
-        if (chunks.some(chunk => !chunk.listings)) listings.forEach(listing => merged.set(listing?.itemId, listing));
-        chunks.forEach(chunk => chunk.listings?.forEach((listing, index) => {
-            const position = chunk.start + index;
-            if (position < offset || position >= end || !listing?.itemId) return;
-            if (!merged.has(listing.itemId)) merged.set(listing.itemId, listing);
-        }));
         // Never fewer than the site would have shown without us.
-        return merged.size > listings.length ? { ...data, listings: [...merged.values()] } : null;
+        const merged = mergeChunks(listings, chunks, offset, end);
+        return merged.length > listings.length ? { ...data, listings: merged } : null;
     }
 
-    function postSearchData(data) {
+    // Filling a page takes a moment, in which a newer search can be answered.
+    let searchesStarted = 0;
+    let categoriesFrom = 0;
+
+    function postSearchData(data, order) {
         const categories = collectCategories(data);
-        if (categories) {
+        if (categories && order > categoriesFrom) {
+            categoriesFrom = order;
             lastCategories = categories;
             postCategories(categories);
         }
@@ -382,14 +463,25 @@
         if (isSearch) {
             const signal = args[1]?.signal || args[0]?.signal;
             countPendingSearches(1);
+            const order = ++searchesStarted;
+            // Stops what nobody waits for any more: the page has its answer, or left.
+            const chunkRequests = new AbortController();
+            signal?.addEventListener('abort', () => chunkRequests.abort(), { once: true });
+            const ahead = fetchChunksAhead(url, chunkRequests.signal);
             return responsePromise.then(async response => {
                 let result = response;
                 try {
                     if (response.ok && response.status !== 204) {
                         const data = await response.clone().json();
-                        const filled = signal?.aborted ? null : await fillShortPage(url, data, signal);
+                        const filled = signal?.aborted ? null : await fillShortPage(url, data, chunkRequests.signal, ahead);
+                        lastSearch = {
+                            key: getSearchKey(url),
+                            limit: Number(data?.searchRequest?.pagination?.limit) || 0,
+                            total: Number(data?.totalResultCount) || 0,
+                            wasShort: Boolean(filled)
+                        };
                         // Of a search the site has left, nobody needs the ads.
-                        if (!signal?.aborted) postSearchData(filled || data);
+                        if (!signal?.aborted) postSearchData(filled || data, order);
                         if (filled) {
                             result = new Response(JSON.stringify(filled), {
                                 status: response.status,
@@ -404,7 +496,10 @@
                 // The site moved on to another search in the meantime.
                 if (signal?.aborted) throw signal.reason;
                 return result;
-            }).finally(() => countPendingSearches(-1));
+            }).finally(() => {
+                chunkRequests.abort();
+                countPendingSearches(-1);
+            });
         }
 
         // Read a clone so the page gets its response body untouched, and swallow

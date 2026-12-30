@@ -270,7 +270,7 @@ async function lookUpBidsOfAd(path, signal) {
         // An ad page is a plain 200. Anything else is the site talking about us
         // rather than about the ad: a refusal (403, 429), or a bot-protection
         // challenge, which can come back as a 202.
-        if (response.status !== 200) return { verdict: 'blocked' };
+        if (response.status !== 200) return { verdict: 'blocked', refused: response.status === 403 || response.status === 429 };
 
         const html = await response.text();
         let listing = null;
@@ -375,6 +375,16 @@ function abortBidLookups() {
     }
 }
 
+// `refused` when the site said so itself, instead of a line that dropped.
+function pauseBidLookups(refused = false) {
+    const bids = CLEANPLAATS.runtime.listingBids;
+    bids.backoffMs = Math.min(CLEANPLAATS_BID_BACKOFF_MAX_MS,
+        bids.backoffMs ? bids.backoffMs * 2 : CLEANPLAATS_BID_BACKOFF_MIN_MS);
+    bids.pausedUntil = Date.now() + bids.backoffMs;
+    if (refused) bids.refusedUntil = bids.pausedUntil;
+    bids.queue.clear();
+}
+
 // One queue, drained by at most CLEANPLAATS_BID_CONCURRENCY requests, topped up
 // by every cleanup pass. There is no "run" to start or finish: each request that
 // settles starts the next one, and a request only listens to the controller it
@@ -390,16 +400,13 @@ function pumpBidLookups() {
 
         if (!bids.controller) bids.controller = new AbortController();
 
-        lookUpBidsOfAd(path, bids.controller.signal).then(({ verdict }) => {
+        lookUpBidsOfAd(path, bids.controller.signal).then(({ verdict, refused }) => {
             bids.inFlight.delete(itemId);
 
             if (verdict === 'cancelled') return;
 
             if (verdict === 'blocked') {
-                bids.backoffMs = Math.min(CLEANPLAATS_BID_BACKOFF_MAX_MS,
-                    bids.backoffMs ? bids.backoffMs * 2 : CLEANPLAATS_BID_BACKOFF_MIN_MS);
-                bids.pausedUntil = Date.now() + bids.backoffMs;
-                bids.queue.clear();
+                pauseBidLookups(refused);
                 return;
             }
 
@@ -439,6 +446,9 @@ function recordBidsFromDetailPage() {
 
     const list = listing?.bidsInfo?.bids;
     if (!Array.isArray(list)) return;
+    // After a step to another ad without a new page, this can still describe the
+    // ad before it. A later pass finds the right one.
+    if (listing.itemId && String(listing.itemId).toLowerCase() !== itemId) return;
 
     bids.detailPagePath = path;
     recordBidAnswer(itemId, list.length > 0 ? 'yes' : 'no', Date.now());

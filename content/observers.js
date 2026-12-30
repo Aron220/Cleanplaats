@@ -63,7 +63,7 @@ const CLEANPLAATS_OBSERVER_OPTIONS = {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'href']
+    attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'href', 'src', 'data-src']
 };
 
 function runScheduledCleanup() {
@@ -188,6 +188,14 @@ function setupObservers() {
 
                 // Another ad in a card that was already there.
                 if (mutation.attributeName === 'href' && target.closest(CLEANPLAATS_LISTING_SELECTOR)) {
+                    shouldCleanup = true;
+                    break;
+                }
+
+                // The same for a card without a link, which only its photo tells apart.
+                if (mutation.attributeName === 'src' || mutation.attributeName === 'data-src') {
+                    const card = target.closest(CLEANPLAATS_LISTING_SELECTOR);
+                    if (!card || card.querySelector('a[href*="/v/"]')) continue;
                     shouldCleanup = true;
                     break;
                 }

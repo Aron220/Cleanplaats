@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 function load(files, globals) {
-    const context = vm.createContext({ URL, URLSearchParams, ...globals });
+    const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout: (...args) => setTimeout(...args), clearTimeout: id => clearTimeout(id), ...globals });
     for (const file of files) {
         const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
         vm.runInContext(source, context, { filename: file });
@@ -24,8 +24,11 @@ for (const site of ['marktplaats.nl', '2dehands.be', '2ememain.be']) {
                 for (let page = 2; page <= 7; page++) {
                     location.href = location.origin + path + 'p/' + page + '/#view:gallery-view';
                     assert.ok(background.HASH_URL_PATTERNS.some(prefix => location.href.startsWith(prefix)));
-                    location.href = background.getModifiedUrlIfNeeded(location.href, String(limit), 'standard');
-                    assert.equal(location.hash, '#view:gallery-view|limit:' + limit);
+                    // The site's own 30 needs no option, and so no change to the address.
+                    const changed = background.getModifiedUrlIfNeeded(location.href, String(limit), 'standard');
+                    assert.equal(changed === null, limit === 30);
+                    location.href = changed || location.href;
+                    assert.equal(location.hash, '#view:gallery-view' + (limit === 30 ? '' : '|limit:' + limit));
                     const request = await window.fetch('/lrp/api/search?limit=' + limit + '&offset=' + (page - 1) * 30);
                     assert.equal(Number(request.searchParams.get('offset')), (page - 1) * limit);
                 }
@@ -155,7 +158,7 @@ function searchSite({ ids, path = '/q/desk/', answer = chunk => chunk, paginatio
             let listings = ids.slice(offset, offset + limit)
                 .filter(id => id[0] === 'a' || ++privateAds <= 30)
                 .map(itemId => ({ itemId }));
-            if (part) listings = answer(listings, offset);
+            if (part) listings = await answer(listings, offset);
             if (!listings) return new Response('', { status: 500 });
             return Response.json({
                 listings, topBlock: [], totalResultCount: ids.length, searchRequest: { pagination: part && pagination ? pagination(offset) : { limit, offset } }
@@ -205,8 +208,11 @@ test('the last page stops at the last ad', async () => {
 
 test('a chunk that is short, repeats an ad or fails costs only those ads', async () => {
     const ids = privateIds(300);
-    const short = searchSite({ ids, answer: (chunk, offset) => offset === 0 ? chunk.slice(0, 29) : chunk });
-    assert.deepEqual(await short.search(100), ids.slice(0, 100).filter(id => id !== 'm29'));
+    const short = searchSite({ ids, answer: (chunk, offset) => offset === 30 ? chunk.slice(0, 29) : chunk });
+    assert.deepEqual(await short.search(100), ids.slice(0, 100).filter(id => id !== 'm59'));
+
+    const known = searchSite({ ids, answer: (chunk, offset) => offset === 0 ? chunk.filter(({ itemId }) => itemId !== 'm12') : chunk });
+    assert.deepEqual(await known.search(100), ids.slice(0, 100), 'what the site did get goes in its own place');
 
     const repeats = searchSite({ ids, answer: (chunk, offset) => offset === 30 ? [{ itemId: 'm0' }, ...chunk.slice(1)] : chunk });
     assert.deepEqual(await repeats.search(100), ids.slice(0, 100).filter(id => id !== 'm30'));
@@ -232,6 +238,34 @@ test('an answer the old limit rule turned into another page is not used', async 
     // Every request comes back as if it asked for 100.
     const site = searchSite({ ids, path: '/q/desk/p/2/', answer: (_, offset) => ids.slice(Math.floor(offset / 100) * 100).slice(0, 30).map(itemId => ({ itemId })), pagination: offset => ({ limit: 100, offset: Math.floor(offset / 100) * 100 }) });
     assert.deepEqual(await site.search(100, 30), ids.slice(100, 130));
+});
+
+test('the next page of a search asks for its parts along with it, and any other search does not', async () => {
+    const ids = privateIds(300);
+    const site = searchSite({ ids });
+    await site.search(100);
+    site.requests.length = 0;
+    const next = site.search(100, 100);
+    assert.deepEqual(site.requests.map(({ offset, part }) => [offset, part]), [[100, false], [90, true], [120, true], [150, true], [180, true]]);
+    assert.deepEqual(await next, ids.slice(100, 200));
+    assert.equal(site.requests.length, 5, 'and none of them twice');
+    site.requests.length = 0;
+    const other = site.search(50, 50);
+    assert.equal(site.requests.length, 1);
+    assert.deepEqual(await other, ids.slice(50, 100));
+});
+
+test('a part that hangs is asked for once more', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const ids = privateIds(300);
+    let asked = 0;
+    const site = searchSite({ ids, answer: (chunk, offset) => (offset === 30 && ++asked === 1 ? new Promise(() => {}) : chunk) });
+    const page = site.search(100);
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(2500);
+    assert.deepEqual(await page, ids.slice(0, 100));
+    assert.equal(asked, 2);
 });
 
 test('a search the site has given up on is not answered', async () => {

@@ -342,15 +342,16 @@ function storeAlertsToken(token) {
     cleanplaatsAlertsRuntime.token = token || '';
     clearTimeout(cleanplaatsAlertsRuntime.syncTimer);
     return new Promise(resolve => {
-        // Another account has not had these filters yet.
-        browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_SYNCED_KEY, () => {
-            if (token) {
-                browserAPI.storage.local.set({ [CLEANPLAATS_ALERTS_TOKEN_KEY]: token }, resolve);
-                return;
-            }
-            runAddOns('account', null);
-            browserAPI.storage.local.remove(CLEANPLAATS_ALERTS_TOKEN_KEY, resolve);
-        });
+        // Another account has not had these filters yet, see sendAlertFilters().
+        if (token) {
+            browserAPI.storage.local.set({
+                [CLEANPLAATS_ALERTS_TOKEN_KEY]: token,
+                [CLEANPLAATS_ALERTS_SYNCED_KEY]: { joining: true }
+            }, resolve);
+            return;
+        }
+        runAddOns('account', null);
+        browserAPI.storage.local.remove([CLEANPLAATS_ALERTS_TOKEN_KEY, CLEANPLAATS_ALERTS_SYNCED_KEY], resolve);
     }).then(() => (token ? undefined : storeAlertsSummary(null)));
 }
 
@@ -380,8 +381,11 @@ function loadAlertsSummary() {
     if (!cleanplaatsAlertsRuntime.token || cleanplaatsAlertsRuntime.summaryLoading || document.hidden
         || age < CLEANPLAATS_ALERTS_SUMMARY_MS) return Promise.resolve();
     cleanplaatsAlertsRuntime.summaryLoading = true;
+    const { token } = cleanplaatsAlertsRuntime;
 
     return Promise.all([alertsApiFetch('/api/me'), alertsApiFetch('/api/summary')]).then(([me, summary]) => {
+        // Of someone who has logged out by now.
+        if (cleanplaatsAlertsRuntime.token !== token) return;
         runAddOns('account', me);
         return storeAlertsSummary({
             totalCount: summary.searches,
@@ -442,7 +446,12 @@ function startAlerts() {
  * take it back in about:addons while the panel is open.
  */
 function alertsApiFetch(path, options = {}) {
+    const { token } = cleanplaatsAlertsRuntime;
     return checkAlertsDataConsent().then(granted => {
+        // Logged out, or in as someone else, since this was asked for.
+        if (token && token !== cleanplaatsAlertsRuntime.token && !options.headers?.Authorization) {
+            throw Object.assign(new Error('Alerts API blocked: another login'), { loginChanged: true });
+        }
         if (!granted) {
             const error = new Error('Alerts API blocked: no data consent');
             error.consentMissing = true;
@@ -463,7 +472,7 @@ function sendAlertsApiRequest(path, options) {
         'X-Cleanplaats-Lang': CLEANPLAATS_ALERTS_LANG,
         ...(options.headers || {})
     };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
 
     return fetch(`${cleanplaatsAlertsRuntime.apiBase}${path}`, { ...options, headers })
         .then(response => response.json().catch(() => ({})).then(data => {
@@ -509,10 +518,11 @@ function handleExpiredAlertsSession(token) {
 
 /**
  * A failure that already has a view of its own: the login view for an expired
- * session, the consent view for missing data consent.
+ * session, the consent view for missing data consent. Whoever logged out has
+ * nothing to be told either.
  */
 function isAnsweredAlertsError(error) {
-    return Boolean(error && (error.sessionExpired || error.consentMissing));
+    return Boolean(error && (error.sessionExpired || error.consentMissing || error.loginChanged));
 }
 
 /**
@@ -568,8 +578,9 @@ function scheduleAlertFiltersSync() {
 function getAlertFilterLists() {
     return {
         blacklistedSellers: [normalizeBlacklistedSellerEntry, getBlacklistedSellerKey],
-        blacklistedTerms: [normalizeImportedTerm, term => term],
-        blacklistedDescriptionTerms: [normalizeImportedTerm, term => term],
+        // The server keeps a term as far as a file does, so that is what makes it the same.
+        blacklistedTerms: [normalizeImportedTerm, normalizeImportedTerm],
+        blacklistedDescriptionTerms: [normalizeImportedTerm, normalizeImportedTerm],
         blockedListings: [normalizeImportedBlockedListing, entry => entry.id]
     };
 }
@@ -587,6 +598,10 @@ function withServerFilters(filters, stored) {
  * as the whole truth: a new phone with nothing on it would wipe everything. The
  * first time after logging in, what the server has is added here as well, so
  * that whoever hid it can see it and take it back on any device.
+ *
+ * A login from before 3.2.0 has nothing stored about that last time. Its lists
+ * were the whole truth to the server then, and what the server has more was
+ * taken back here since. So that is not added here, but removed there.
  */
 function sendAlertFilters() {
     const token = cleanplaatsAlertsRuntime.token;
@@ -607,8 +622,20 @@ function sendAlertFilters() {
             const before = new Set(synced?.keys?.[name]);
             const now = new Set(filters[name].map(keyOf));
             change.add[name] = filters[name].filter(entry => !before.has(keyOf(entry)));
-            change.remove[name] = [...before].filter(key => !now.has(key));
+            change.remove[name] = [...new Set([...before, ...(synced?.maybe?.[name] || [])])].filter(key => !now.has(key));
         });
+        const isOldLogin = (!synced || synced.oldLogin === true) && lists.some(([name]) => filters[name].length);
+
+        // The answer can get lost after the server did as it was told. So until
+        // it is here, what goes along may be there and may not: `maybe`.
+        const maybe = {};
+        const sure = {};
+        lists.forEach(([name, [, keyOf]]) => {
+            const removed = new Set(change.remove[name]);
+            maybe[name] = [...new Set([...(synced?.maybe?.[name] || []), ...change.add[name].map(keyOf), ...removed])];
+            sure[name] = (synced?.keys?.[name] || []).filter(key => !removed.has(key));
+        });
+        keep({ ...synced, ...(isOldLogin ? { oldLogin: true } : {}), ...(synced?.keys ? { keys: sure } : {}), mark: '', maybe });
 
         return alertsApiFetch('/api/filters', { method: 'PATCH', body: JSON.stringify(change) }).then(response => {
             // Logged out, or in as someone else, while this was on its way.
@@ -616,12 +643,19 @@ function sendAlertFilters() {
             const { filters: stored, maxEntriesPerList: most } = response;
 
             let sent = filters;
-            if (!synced?.keys) {
+            let saved = Promise.resolve();
+            if (!synced?.keys && !isOldLogin) {
+                // What was taken back while this was on its way stays gone.
+                lists.forEach(([name, [, keyOf]]) => {
+                    const now = new Set((CLEANPLAATS.settings[name] || []).map(keyOf));
+                    const undone = new Set(filters[name].map(keyOf).filter(key => !now.has(key)));
+                    stored[name] = (stored[name] || []).filter(entry => !undone.has(keyOf(entry)));
+                });
                 sent = withServerFilters(filters, stored);
                 sent.blockedListings = getBlockedListingIds(sent.blockedListings);
                 // Something may have been hidden in the meantime, so onto what is here now.
                 applySettingsFromOtherTab(JSON.stringify(withServerFilters(CLEANPLAATS.settings, stored)));
-                saveSettings().catch(error => console.error('Cleanplaats: Failed to save filters from the server', error));
+                saved = saveSettings();
             }
 
             // Lists that would cost the server too much are shortened. What was
@@ -635,8 +669,29 @@ function sendAlertFilters() {
                 keys[name] = here.filter(key => there.has(key));
                 trimmed = trimmed || (there.size >= most && keys[name].length < here.length);
             });
-            keep({ mark: alertFiltersMark(JSON.stringify(sent)), keys });
-            if (trimmed) warnAlertFiltersSize(ALERTS_TEXT.filtersTrimmedToast(most));
+
+            if (isOldLogin) {
+                // Counted as sent from here, so that the next round removes it.
+                let extra = false;
+                lists.forEach(([name, [normalize, keyOf]]) => {
+                    const here = new Set(filters[name].map(normalize).filter(Boolean).map(keyOf));
+                    const gone = (stored[name] || []).map(keyOf).filter(key => !here.has(key) && !keys[name].includes(key));
+                    keys[name].push(...gone);
+                    extra = extra || gone.length > 0;
+                });
+                if (extra) {
+                    keep({ keys });
+                    scheduleAlertFiltersSync();
+                    return;
+                }
+            }
+            // Only once they are stored here: what is missing here counts as taken
+            // back, and would be removed there.
+            return saved.then(() => {
+                if (cleanplaatsAlertsRuntime.token !== token) return;
+                keep({ mark: alertFiltersMark(JSON.stringify(sent)), keys });
+                if (trimmed) warnAlertFiltersSize(ALERTS_TEXT.filtersTrimmedToast(most));
+            });
         }).catch(error => {
             if (!isAnsweredAlertsError(error)) console.error('Cleanplaats: Failed to sync filters to alerts server', error);
             // A body too big to be read at all comes back as 400, and it is the one
@@ -645,7 +700,7 @@ function sendAlertFilters() {
             // transient problem that the next page fixes by itself.
             if (error?.status !== 400) return;
             // The same lists would be refused again, so only new ones are worth a try.
-            keep({ mark, keys: synced?.keys });
+            keep({ ...synced, mark });
             warnAlertFiltersSize(ALERTS_TEXT.filtersTooLargeToast);
         });
     });

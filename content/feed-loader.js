@@ -137,6 +137,11 @@ function startFeedLoader() {
     // pull the scrollbar along. No scroll anchoring either, which in Chromium
     // drags the scroll along with every page added above it.
     document.documentElement.setAttribute('data-cleanplaats-feed-restoring', '');
+    // Whatever happens: without its marker the feed gives no more signs.
+    const { restore } = state;
+    setTimeout(() => {
+        if (state.restore === restore) finishFeedRestore(document.querySelector(CLEANPLAATS_FEED_MARKER_SELECTOR), true);
+    }, CLEANPLAATS_FEED_RESTORE_TIMEOUT);
     // Every page that comes in is the cue for the next one. The cleanup pass
     // would see it too, but later.
     const root = document.getElementById('homepage-root') || document.querySelector('.FeedItemList-module-container')?.parentElement;
@@ -366,7 +371,7 @@ function keepFeedPosition(force) {
     }
     const off = guard.card?.isConnected
         ? guard.card.getBoundingClientRect().top - guard.offset
-        : window.scrollY - guard.y;
+        : guard.y - window.scrollY;
     if (force || Math.abs(off) > 60) {
         window.scrollTo({ top: Math.max(0, Math.round(window.scrollY + off)), behavior: 'instant' });
     }
