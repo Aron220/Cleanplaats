@@ -520,6 +520,10 @@ function listenForPageSearchResults() {
             if (typeof updateCategoriesModal === 'function') updateCategoriesModal();
             return;
         }
+        if (data.type === 'loading') {
+            updateSearchLoadingSign(data.pending > 0);
+            return;
+        }
         if (data.type !== 'listings') return;
         if (!Array.isArray(data.listings)) return;
 
@@ -929,6 +933,7 @@ function getPanelLocaleText() {
             termToastShown: term => `Les annonces contenant le terme '${term}' sont à nouveau affichées.`,
             descriptionTermToastHidden: term => `Les annonces avec '${term}' dans la description sont désormais masquées.`,
             descriptionTermToastShown: term => `Les annonces avec '${term}' dans la description sont à nouveau affichées.`,
+            searchLoading: 'Chargement des annonces…',
             emptyPageText: 'Toutes les annonces de cette page sont masquées par Cleanplaats.',
             emptyPageFindNext: 'Trouver la prochaine page avec des annonces visibles',
             emptyPageSearching: 'Recherche en cours…',
@@ -1201,6 +1206,7 @@ function getPanelLocaleText() {
         termToastShown: term => `Advertenties met de term '${term}' worden weer getoond.`,
         descriptionTermToastHidden: term => `Advertenties met '${term}' in de beschrijving zijn nu verborgen.`,
         descriptionTermToastShown: term => `Advertenties met '${term}' in de beschrijving worden weer getoond.`,
+        searchLoading: 'Advertenties laden…',
         emptyPageText: 'Alle advertenties op deze pagina zijn verborgen door Cleanplaats.',
         emptyPageFindNext: 'Zoek volgende pagina met zichtbare advertenties',
         emptyPageSearching: 'Zoeken…',

@@ -16,7 +16,7 @@ for (const site of ['marktplaats.nl', '2dehands.be', '2ememain.be']) {
     test(site + ' applies the limit before the site requests each page', async () => {
         const background = load(['background/shared.js', 'background/url-rules.js'], { chrome: {} });
         const location = new URL('https://www.' + site);
-        const window = { addEventListener() {}, fetch: async url => Object.assign(new URL(url, location), { ok: false }) };
+        const window = { location, addEventListener() {}, postMessage() {}, fetch: async url => Object.assign(new URL(url, location), { ok: false }) };
         load(['content/search-bridge.js'], { window, location });
 
         for (const path of ['/q/desk/', '/l/boeken/', '/u/shop/123/', '/u/shop/123/q/desk/']) {
@@ -239,6 +239,67 @@ test('a search the site has given up on is not answered', async () => {
     const site = searchSite({ ids: privateIds(300), answer: chunk => { controller.abort(); return chunk; } });
     await assert.rejects(site.search(100, 0, { signal: controller.signal }), { name: 'AbortError' });
     assert.deepEqual(site.posted, []);
+});
+
+test('the loading sign goes away, also when a search fails or is given up on', async () => {
+    const pending = [];
+    const location = new URL('https://www.marktplaats.nl/q/desk/');
+    const controller = new AbortController();
+    const window = {
+        location,
+        addEventListener() {},
+        postMessage: message => { if (message.type === 'loading') pending.push(message.pending); },
+        fetch: async url => {
+            if (String(url).includes('offline')) throw new TypeError('Failed to fetch');
+            return new Response('', { status: 500 });
+        }
+    };
+    load(['content/search-bridge.js'], { window, location, Response, AbortSignal });
+    await assert.rejects(window.fetch('/lrp/api/search?query=offline'), TypeError);
+    await window.fetch('/lrp/api/search?query=desk');
+    const first = window.fetch('/lrp/api/search?query=desk', { signal: controller.signal });
+    controller.abort();
+    await Promise.allSettled([first, window.fetch('/lrp/api/search?query=chair')]);
+    assert.deepEqual(pending, [1, 0, 1, 0, 1, 2, 1, 0]);
+});
+
+test('a quick search, a page of 30 or a page just opened shows no loading sign', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let sign = null;
+    const element = () => ({ setAttribute() {}, append() {}, remove() { sign = null; } });
+    const content = load(['content/notifications.js'], {
+        setTimeout, clearTimeout,
+        navigator: { userActivation: { hasBeenActive: true } },
+        CLEANPLAATS: { settings: { resultsPerPage: 100 } },
+        getPanelLocaleText: () => ({}),
+        document: { getElementById: () => sign, createElement: element, body: { appendChild: node => { sign = node; } } }
+    });
+    content.updateSearchLoadingSign(true);
+    t.mock.timers.tick(250);
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(5000);
+    assert.equal(sign, null);
+
+    content.updateSearchLoadingSign(true);
+    t.mock.timers.tick(300);
+    assert.ok(sign);
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(100);
+    // The next search starts before the sign is gone: it stays.
+    content.updateSearchLoadingSign(true);
+    t.mock.timers.tick(5000);
+    assert.ok(sign);
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(300);
+    assert.equal(sign, null);
+
+    for (const [limit, hasBeenActive] of [[30, true], [100, false]]) {
+        content.CLEANPLAATS.settings.resultsPerPage = limit;
+        content.navigator.userActivation.hasBeenActive = hasBeenActive;
+        content.updateSearchLoadingSign(true);
+        t.mock.timers.tick(5000);
+        assert.equal(sign, null);
+    }
 });
 
 test('a sort picked on the site is kept while the saved default catches up', () => {
