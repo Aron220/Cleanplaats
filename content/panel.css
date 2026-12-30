@@ -4,11 +4,12 @@
 
    Where the panel sits and how it folds is in content.css. The windows that open
    from it (terms, sellers, advertisements, categories) live inside its element;
-   the welcome and the update message lie over the whole page. */
+   the welcome, the update message and the loading sign lie over the page. */
 
 #cleanplaats-panel,
 #cleanplaats-onboarding,
 #cleanplaats-update-popup,
+#cleanplaats-search-loading,
 .cleanplaats-alerts-overlay {
     --cpp-ink: #33231f;
     --cpp-soft: #6b5349;
@@ -30,7 +31,7 @@
 }
 
 #cleanplaats-panel.cleanplaats-dark-mode,
-html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, .cleanplaats-alerts-overlay) {
+html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, #cleanplaats-search-loading, .cleanplaats-alerts-overlay) {
     --cpp-ink: #fdf0e4;
     --cpp-soft: #d9bfac;
     --cpp-paper: #2f2122;

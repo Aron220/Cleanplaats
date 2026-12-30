@@ -1114,6 +1114,49 @@
     max-width: 220px;
   }
 
+  /* While the next page of 50 or 100 results loads */
+  #cleanplaats-search-loading {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483646;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    border: 1px solid var(--cpp-line);
+    border-radius: 12px;
+    background: var(--cpp-paper);
+    box-shadow: 0 4px 16px rgba(51, 35, 31, 0.22);
+    color: var(--cpp-ink);
+    font: 600 15px/1.3 var(--cpp-text);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .cleanplaats-search-loading-squares {
+    display: flex;
+    gap: 4px;
+  }
+
+  /* Only the colour changes and nothing moves, so this also runs for people who
+     asked for less motion. */
+  .cleanplaats-search-loading-squares i {
+    width: 8px;
+    height: 8px;
+    background: #f1903c;
+    animation: cleanplaats-search-loading 0.9s steps(3) infinite;
+  }
+
+  .cleanplaats-search-loading-squares i:nth-child(2) { animation-delay: 0.15s; }
+  .cleanplaats-search-loading-squares i:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes cleanplaats-search-loading {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
   /* Empty page banner */
   #cleanplaats-empty-page-banner,
   #cleanplaats-feed-pause {
