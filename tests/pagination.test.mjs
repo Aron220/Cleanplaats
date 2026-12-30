@@ -302,6 +302,31 @@ test('a quick search, a page of 30 or a page just opened shows no loading sign',
     }
 });
 
+test('a page is only called empty once its own results are in', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const messages = [];
+    const hidden = { hasAttribute: () => true };
+    const content = load(['content/notifications.js'], {
+        setTimeout, clearTimeout,
+        notificationTimeout: 0,
+        navigator: {},
+        CLEANPLAATS: { settings: { resultsPerPage: 30 } },
+        getPanelLocaleText: () => ({ emptyPageToast: 'empty' }),
+        performCleanup() {},
+        getSearchResultCards: () => [hidden],
+        showBubbleNotification: message => messages.push(message),
+        document: { getElementById: () => null, querySelectorAll: () => [] }
+    });
+    content.updateSearchLoadingSign(true);
+    content.checkForEmptyPage();
+    t.mock.timers.tick(3000);
+    assert.deepEqual(messages, []);
+    // The new page is empty as well.
+    content.updateSearchLoadingSign(false);
+    t.mock.timers.tick(2000);
+    assert.deepEqual(messages, ['empty']);
+});
+
 test('a sort picked on the site is kept while the saved default catches up', () => {
     const background = load(['background/shared.js', 'background/url-rules.js'], { chrome: {} });
     const sorted = 'https://www.marktplaats.nl/q/desk/#sortBy:PRICE|sortOrder:INCREASING';

@@ -203,6 +203,12 @@ function checkForEmptyPage() {
     clearTimeout(notificationTimeout);
 
     notificationTimeout = setTimeout(() => {
+        // Until the next page is in, these are still the results of the last one.
+        if (isSearchLoading) {
+            checkForEmptyPage();
+            return;
+        }
+
         performCleanup();
 
         const totalListings = [...getSearchResultCards()];
@@ -321,15 +327,20 @@ function clearBubbleNotification() {
 var SEARCH_LOADING_SHOW_AFTER_MS = 300;
 var SEARCH_LOADING_HIDE_AFTER_MS = 300;
 var searchLoadingTimer = 0;
+var isSearchLoading = false;
 
 function updateSearchLoadingSign(isLoading) {
     clearTimeout(searchLoadingTimer);
     const sign = document.getElementById('cleanplaats-search-loading');
 
     if (!isLoading) {
-        if (sign) searchLoadingTimer = setTimeout(() => sign.remove(), SEARCH_LOADING_HIDE_AFTER_MS);
+        searchLoadingTimer = setTimeout(() => {
+            isSearchLoading = false;
+            sign?.remove();
+        }, SEARCH_LOADING_HIDE_AFTER_MS);
         return;
     }
+    isSearchLoading = true;
     if (sign || !(Number(CLEANPLAATS.settings.resultsPerPage) > 30)) return;
     // Opening a page makes the site search again, once or twice, over results
     // that are already there. Only a search someone asked for here counts.
