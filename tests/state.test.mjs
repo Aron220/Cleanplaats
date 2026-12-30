@@ -99,6 +99,14 @@ test('a part that comes back empty forgets no ads', async () => {
     search.content.fetch = async url => (url.includes('offset=30') ? { ok: true, status: 204 } : fetch(url));
     await search.content.fetchSellerAds(['5'], true);
     assert.equal(search.known('5'), 120);
+
+    // One ad less than the total says.
+    search.content.fetch = async url => {
+        const answer = await fetch(url);
+        return url.includes('offset=30') ? { ...answer, json: async () => { const data = await answer.json(); return { ...data, listings: data.listings.slice(1) }; } } : answer;
+    };
+    await search.content.fetchSellerAds(['5'], true);
+    assert.equal(search.known('5'), 120);
 });
 
 test('many big sellers are looked up at a pace, and a refusal is the last request', async () => {

@@ -679,7 +679,12 @@ async function fetchSellerAds(sellerIds, full) {
     }
 
     // It would have fitted, so asking about fewer sellers does not help.
-    if (total <= pageSize) return [];
+    if (total <= pageSize) {
+        adsPerSeller.forEach((count, sellerId) => {
+            sizes[sellerId] = Math.max(count, sizes[sellerId] || 0);
+        });
+        return [];
+    }
 
     // More than their share of the page, or else whoever took the most of it.
     const fairShare = pageSize / sellerIds.length;
@@ -860,8 +865,8 @@ async function findSellerIdsByName(name) {
 // first request says how many there are, and only what is left of the page is
 // asked for after it, one at a time, so that a refusal is the last. One that
 // fails fails the whole page: half an answer would pass for ads that left the
-// site. `short` is when a part came back empty that should have had ads, or was
-// another part than asked for.
+// site. `short` is when there are fewer ads than the total says, or a part was
+// another than asked for.
 async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
     const step = CLEANPLAATS_SELLER_ADS_REQUEST_SIZE;
     const ask = start => {
@@ -886,7 +891,7 @@ async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
     for (let start = offset + step; start < Math.min(offset + pageSize, first.total); start += step) {
         const answer = await ask(start);
         answers.push(answer);
-        short = short || !answer.listings.length || (answer.offset !== null && answer.offset !== start);
+        short = short || (answer.offset !== null && answer.offset !== start);
     }
 
     // An ad placed in between moves the others a place down, into the next answer.
@@ -894,6 +899,7 @@ async function fetchSellerAdsPage(sellerIds, offset, pageSize) {
     answers.forEach(answer => answer.listings.forEach(listing => {
         if (!byId.has(listing?.itemId)) byId.set(listing?.itemId, listing);
     }));
+    short = short || byId.size < Math.min(first.total - offset, pageSize);
     return { listings: [...byId.values()], total: first.total, short };
 }
 
