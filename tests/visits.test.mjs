@@ -56,6 +56,35 @@ test('newest first is asked for by real date, and the site hears its own word fo
     assert.equal(posted.filter(({ type }) => type === 'datePages').length, 1);
 });
 
+test("whoever wants to see Topadvertenties keeps the site's own order", async () => {
+    const asked = [];
+    const posted = [];
+    const kept = {};
+    const location = new URL('https://www.marktplaats.nl/q/lego/');
+    const localStorage = { getItem: key => kept[key] ?? null, setItem: (key, value) => { kept[key] = value; } };
+    const window = {
+        location, localStorage, addEventListener() {}, postMessage: message => posted.push(message),
+        fetch: async url => {
+            asked.push(url);
+            return Response.json({ listings: [{ itemId: 'm3' }], totalResultCount: 1, searchRequest: {} });
+        }
+    };
+    const context = load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/storage.js', 'content/search-bridge.js'], { window, location });
+    const search = '/lrp/api/search?limit=30&offset=0&query=lego&sortBy=SORT_INDEX&sortOrder=DECREASING';
+
+    for (const [removeTopAds, sortBy] of [[false, 'SORT_INDEX'], [true, 'START_DATE']]) {
+        context.CLEANPLAATS.settings.removeTopAds = removeTopAds;
+        context.persistShowsTopAdsPreference();
+        posted.length = 0;
+        await window.fetch(search);
+        assert.match(asked.at(-1), new RegExp('sortBy=' + sortBy));
+    }
+    context.CLEANPLAATS.settings.removeTopAds = false;
+    context.persistShowsTopAdsPreference();
+    await window.fetch(search);
+    assert.equal(posted.filter(({ type }) => type === 'datePages').length, 0);
+});
+
 test('when the order by real date is refused, the site gets its own', async () => {
     const asked = [];
     const posted = [];

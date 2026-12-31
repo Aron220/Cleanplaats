@@ -277,12 +277,25 @@
     // later pages too, below older ones. START_DATE is the order in which the ads
     // were placed (both measured December 2026).
     //
+    // It leaves out the Topadvertenties altogether, so whoever chose to see those
+    // keeps the site's own order, without the line of content/visits.js.
+    //
     // The site does not know that order. The answer says SORT_INDEX again, or
     // its sort menu would jump to "Standaard".
     const SITE_DATE_ORDER = 'SORT_INDEX';
     const REAL_DATE_ORDER = 'START_DATE';
 
+    // The key is repeated from content/storage.js, which sets it.
+    function showsTopAds() {
+        try {
+            return window.localStorage.getItem('cleanplaats:showsTopAds') === 'true';
+        } catch (error) {
+            return false;
+        }
+    }
+
     function askByRealDate(url) {
+        if (showsTopAds()) return url;
         try {
             const parsed = new URL(url, location.origin);
             if (parsed.searchParams.get('sortBy') !== SITE_DATE_ORDER || parsed.searchParams.get('sortOrder') !== 'DECREASING') return url;
@@ -526,7 +539,9 @@
         let responsePromise = originalFetch.apply(window, args);
         if (isByRealDate) {
             // Should that order ever be refused, the site gets its own.
-            responsePromise = responsePromise.then(response => response.status >= 400 && response.status < 500 && response.status !== 429
+            // Any other error says nothing about the order, and asking twice
+            // would mix the two.
+            responsePromise = responsePromise.then(response => response.status === 400
                 ? originalFetch.call(window, siteUrl, ...args.slice(1))
                 : response);
         }

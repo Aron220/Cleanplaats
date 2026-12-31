@@ -3,7 +3,8 @@
  * visit to the same search.
  *
  * It needs results in order of date, see askByRealDate() in search-bridge.js,
- * which also says which ads are on the page. Ad numbers go up with time, so per
+ * which also says which ads are on the page. Whoever wants to see Topadvertenties
+ * has none in that order, so no line either. Ad numbers go up with time, so per
  * search the highest one says nearly everything. Some ads appear a while after
  * they got their number, though, so the numbers of the first page are kept too:
  * one that belongs between those and was not there is new as well.

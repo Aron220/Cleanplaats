@@ -1133,7 +1133,7 @@ function buildSearchApiUrl(offset, limit) {
         // Newest first is asked for by real date, see askByRealDate() in
         // search-bridge.js.
         const isNewestFirst = hashParams.sortBy === 'SORT_INDEX' && hashParams.sortOrder === 'DECREASING';
-        params.set('sortBy', isNewestFirst ? 'START_DATE' : hashParams.sortBy);
+        params.set('sortBy', isNewestFirst && CLEANPLAATS.settings.removeTopAds ? 'START_DATE' : hashParams.sortBy);
         params.set('sortOrder', hashParams.sortOrder);
     }
 
