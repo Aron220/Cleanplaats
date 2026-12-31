@@ -32,6 +32,7 @@ Meer uitleg staat op [cleanplaats.com](https://www.cleanplaats.com/extensie). Da
 - 30, 50 of 100 resultaten per pagina en een vaste standaardsortering
 - Is een pagina helemaal leeg gefilterd, dan zoekt Cleanplaats zelf de volgende pagina met zichtbare advertenties
 - Markeer advertenties die je eerder al hebt geopend
+- Met de nieuwste bovenaan zie je tot waar de resultaten nieuw zijn sinds je vorige bezoek
 
 **Zoekopdrachten**
 
@@ -129,6 +130,7 @@ package.py          Bouwt de zip voor de winkels
 | Module | Wat het doet |
 | --- | --- |
 | `content/cleanup.js` | Herkent advertenties en verbergt wat volgens je filters weg moet |
+| `content/visits.js` | Onthoudt per zoekopdracht wat er de vorige keer stond, voor de regel "Je bent weer bij" |
 | `content/blacklist.js` | Blacklist-termen, verborgen verkopers en verborgen advertenties |
 | `content/bid-listings.js` | Zoekt uit op welke advertenties al geboden is |
 | `content/feed-sellers.js` | Herkent geblokkeerde verkopers in de homepage-feed |

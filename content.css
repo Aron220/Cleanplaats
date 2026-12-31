@@ -1167,6 +1167,62 @@
     50% { opacity: 0.2; }
   }
 
+  /* The line under what is new since the last visit, see content/visits.js. It
+     takes the place of the site's own line between two ads. */
+  #cleanplaats-visit-line {
+    display: block;
+    margin: -10px 0 22px;
+    padding: 0;
+    list-style: none;
+    color: var(--cpp-soft);
+    font: 400 13px/18px var(--cpp-text);
+    text-align: center;
+  }
+
+  #cleanplaats-visit-line.cleanplaats-visit-line-top {
+    margin: 0 0 20px;
+  }
+
+  #cleanplaats-visit-line.cleanplaats-visit-line-grid {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  #cleanplaats-visit-line > div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 20px;
+    color: var(--cpp-pine);
+  }
+
+  #cleanplaats-visit-line > div::before,
+  #cleanplaats-visit-line > div::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.55;
+  }
+
+  #cleanplaats-visit-line img {
+    width: 20px;
+    height: 20px;
+  }
+
+  #cleanplaats-visit-line strong {
+    display: block;
+    margin-top: 5px;
+    color: var(--cpp-ink);
+    font: 600 15px/20px var(--cpp-display);
+  }
+
+  /* The site's own separator would double the line; cars carry it on the card. */
+  [data-cleanplaats-before-visit-line],
+  [data-cleanplaats-before-visit-line] .hz-Listing-listview-content-horizontal {
+    border-bottom-color: transparent !important;
+  }
+
   /* Empty page banner */
   #cleanplaats-empty-page-banner,
   #cleanplaats-feed-pause {

@@ -533,6 +533,10 @@ function listenForPageSearchResults() {
             updateSearchLoadingSign(data.pending > 0);
             return;
         }
+        if (data.type === 'datePages') {
+            rememberDatePages(data.pages);
+            return;
+        }
         if (data.type !== 'listings') return;
         if (!Array.isArray(data.listings)) return;
 
@@ -756,6 +760,13 @@ function getPanelLocaleText() {
             viewedListingsClearButtonAriaLabel: 'Effacer toutes les annonces vues enregistrées',
             viewedListingsClearedToast: 'Les repères des annonces vues ont été effacés.',
             viewedListingRemovedToast: 'Cette annonce n’est plus marquée comme vue.',
+            newSinceVisitLabel: 'Montrer les nouveautés depuis votre dernière visite',
+            newSinceVisitTooltip: 'Quand vous rouvrez une recherche triée par date (plus récent), une ligne montre où s’arrêtent les nouvelles annonces. Vos visites restent sur cet appareil.',
+            visitsClearButton: 'Effacer les visites',
+            visitsClearedToast: 'Vos visites ont été effacées.',
+            visitLineNew: time => ['Vous êtes à jour', `Plus rien de nouveau depuis ${time}`],
+            visitLineNothingNew: time => ['Vous êtes toujours à jour', `Rien de nouveau depuis ${time}`],
+            visitYesterday: time => `hier ${time}`,
             sellerAgeWarningLabel: 'Alerte compte vendeur récent',
             sellerAgeWarningTooltip: "Affiche un avertissement sur une page d'annonce si le compte vendeur est plus récent que votre seuil.",
             sellerAgeWarningThresholdLabel: 'Avertir en dessous de',
@@ -1026,6 +1037,13 @@ function getPanelLocaleText() {
         viewedListingsClearButtonAriaLabel: 'Wis alle opgeslagen bekeken advertenties',
         viewedListingsClearedToast: 'Alle bekeken-markeringen zijn gewist.',
         viewedListingRemovedToast: 'Deze advertentie is niet meer gemarkeerd als bekeken.',
+        newSinceVisitLabel: 'Toon wat nieuw is sinds je vorige bezoek',
+        newSinceVisitTooltip: 'Open je een zoekopdracht opnieuw en staat die op Datum (nieuw-oud), dan zie je met een lijn tot waar de advertenties nieuw zijn. Je bezoeken blijven op dit apparaat.',
+        visitsClearButton: 'Wis bezoeken',
+        visitsClearedToast: 'Je bezoeken zijn gewist.',
+        visitLineNew: time => ['Je bent weer bij', `Vanaf hier niets nieuws sinds ${time}`],
+        visitLineNothingNew: time => ['Je bent nog bij', `Niets nieuws sinds ${time}`],
+        visitYesterday: time => `gisteren ${time}`,
         sellerVerificationLabel: 'Verkoper-check',
         sellerVerificationTooltip: 'Toont op een advertentiepagina wat er van deze verkoper gecontroleerd is, en net zo duidelijk wat niet.',
         sellerVerificationTitle: 'Verkoper-check',
@@ -1262,6 +1280,8 @@ var CLEANPLAATS = {
         removeListingsWithBids: false,
         removeFavoriteRelatedAds: false,
         showViewedListingsIndicator: false,
+        // The line under what is new in a search, see content/visits.js.
+        showNewSinceVisit: true,
         sellerAgeWarningEnabled: false,
         sellerAgeWarningThresholdValue: 3,
         sellerAgeWarningThresholdUnit: 'days',

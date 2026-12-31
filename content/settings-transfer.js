@@ -22,6 +22,7 @@ var CLEANPLAATS_EXPORT_SCALAR_KEYS = [
     'removeListingsWithBids',
     'removeFavoriteRelatedAds',
     'showViewedListingsIndicator',
+    'showNewSinceVisit',
     'sellerAgeWarningEnabled',
     'sellerAgeWarningThresholdValue',
     'sellerAgeWarningThresholdUnit',

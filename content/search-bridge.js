@@ -271,6 +271,38 @@
         }
     }
 
+    // "Datum (nieuw-oud)" asks for SORT_INDEX, which is not one list by date: paid
+    // ads and some others come first, and after those it starts again at the
+    // newest. So the first pages can be Dagtoppers only, and new ads stand on
+    // later pages too, below older ones. START_DATE is the order in which the ads
+    // were placed (both measured December 2026).
+    //
+    // The site does not know that order. The answer says SORT_INDEX again, or
+    // its sort menu would jump to "Standaard".
+    const SITE_DATE_ORDER = 'SORT_INDEX';
+    const REAL_DATE_ORDER = 'START_DATE';
+
+    function askByRealDate(url) {
+        try {
+            const parsed = new URL(url, location.origin);
+            if (parsed.searchParams.get('sortBy') !== SITE_DATE_ORDER || parsed.searchParams.get('sortOrder') !== 'DECREASING') return url;
+            parsed.searchParams.set('sortBy', REAL_DATE_ORDER);
+            return /^https?:/i.test(url) ? parsed.href : parsed.pathname + parsed.search;
+        } catch (error) {
+            return url;
+        }
+    }
+
+    // The same answer in the site's own words, or null when it was not by date.
+    function nameSiteDateOrder(data) {
+        const request = data?.searchRequest;
+        if (request?.sortOptions?.sortBy !== REAL_DATE_ORDER) return null;
+        const rename = part => part?.sortOptions?.sortBy === REAL_DATE_ORDER
+            ? { ...part, sortOptions: { ...part.sortOptions, sortBy: SITE_DATE_ORDER } }
+            : part;
+        return { ...data, searchRequest: { ...rename(request), ...(request.originalRequest && { originalRequest: rename(request.originalRequest) }) } };
+    }
+
     // One search response holds at most 30 ads from private sellers, whatever
     // limit asks for; only web shop ads (Admarkt, ids starting with 'a') come on
     // top. Newest first has none of those, so a page of 50 or 100 showed exactly
@@ -450,6 +482,28 @@
         post(listings);
     }
 
+    // The pages of results that came in by date, for the line in
+    // content/visits.js: which ads, in what order, of which search. Some are kept
+    // for a content script that comes late.
+    const MAX_DATE_PAGES = 5;
+    let datePages = [];
+
+    function postDatePage(data, requestUrl) {
+        const params = new URL(requestUrl, location.origin).searchParams;
+        ['limit', 'offset', 'sortBy', 'sortOrder', 'viewOptions', CHUNK_MARKER[0]].forEach(name => params.delete(name));
+        params.sort();
+        const page = {
+            search: params.toString(),
+            offset: Number(data.searchRequest?.pagination?.offset) || 0,
+            total: Number(data.totalResultCount) || 0,
+            ids: (data.listings || []).map(listing => String(listing?.itemId || '').toLowerCase()).filter(Boolean),
+            at: Date.now()
+        };
+        if (!page.ids.length) return;
+        datePages = datePages.concat(page).slice(-MAX_DATE_PAGES);
+        window.postMessage({ source: SOURCE, type: 'datePages', pages: [page] }, window.location.origin);
+    }
+
     // How many searches the page is waiting for, for the loading sign in
     // content/notifications.js.
     let pendingSearches = 0;
@@ -466,7 +520,16 @@
         if (typeof args[0] === 'string' && args[0].includes(SEARCH_PATH)) {
             args[0] = alignSearchOffset(args[0]);
         }
-        const responsePromise = originalFetch.apply(window, args);
+        const siteUrl = getRequestUrl(args[0]);
+        const isByRealDate = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) && askByRealDate(siteUrl) !== siteUrl;
+        if (isByRealDate) args[0] = askByRealDate(siteUrl);
+        let responsePromise = originalFetch.apply(window, args);
+        if (isByRealDate) {
+            // Should that order ever be refused, the site gets its own.
+            responsePromise = responsePromise.then(response => response.status >= 400 && response.status < 500 && response.status !== 429
+                ? originalFetch.call(window, siteUrl, ...args.slice(1))
+                : response);
+        }
 
         const url = getRequestUrl(args[0]);
         const isFeed = url.includes(FEED_PATH);
@@ -497,10 +560,14 @@
                             total: Number(data?.totalResultCount) || 0,
                             wasShort: Boolean(filled)
                         };
+                        const byDate = isByRealDate ? nameSiteDateOrder(filled || data) : null;
                         // Of a search the site has left, nobody needs the ads.
-                        if (!signal?.aborted) postSearchData(filled || data, order);
-                        if (filled) {
-                            result = new Response(JSON.stringify(filled), {
+                        if (!signal?.aborted) {
+                            postSearchData(filled || data, order);
+                            if (byDate) postDatePage(byDate, url);
+                        }
+                        if (byDate || filled) {
+                            result = new Response(JSON.stringify(byDate || filled), {
                                 status: response.status,
                                 statusText: response.statusText,
                                 headers: { 'Content-Type': 'application/json' }
@@ -539,6 +606,7 @@
         if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== 'replay') return;
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
+        if (datePages.length) window.postMessage({ source: SOURCE, type: 'datePages', pages: datePages }, window.location.origin);
         if (pendingSearches) countPendingSearches(0);
     });
 })();
