@@ -71,6 +71,7 @@
           "content/feed-loader.js",
           "content/bid-listings.js",
           "content/cleanup.js",
+          "content/visits.js",
           "content/range-filters.js",
           "content/blacklist.js",
         "content/categories.js",

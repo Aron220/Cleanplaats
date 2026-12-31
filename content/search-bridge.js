@@ -271,6 +271,78 @@
         }
     }
 
+    // "Datum (nieuw-oud)" asks for SORT_INDEX, which is not one list by date: paid
+    // ads and some others come first, and after those it starts again at the
+    // newest. So the first pages can be Dagtoppers only, and new ads stand on
+    // later pages too, below older ones. START_DATE is the order in which the ads
+    // were placed (both measured December 2026).
+    //
+    // It leaves out the Topadvertenties altogether, so whoever chose to see those
+    // keeps the site's own order, without the line of content/visits.js.
+    //
+    // The site does not know that order. The answer says SORT_INDEX again, or
+    // its sort menu would jump to "Standaard".
+    const SITE_DATE_ORDER = 'SORT_INDEX';
+    const REAL_DATE_ORDER = 'START_DATE';
+
+    // Pages in two orders repeat some ads and leave others out, so a search keeps
+    // the order it began with until the page is loaded again, whatever is switched
+    // in the meantime. Once refused, every search here keeps to the site's order.
+    const dateOrders = new Map();
+    let isRealDateRefused = false;
+    let isLastByRealDate = null;
+
+    // For the scan in content/cleanup.js, which has to ask for the same order.
+    function postDateOrder(isByRealDate) {
+        isLastByRealDate = isByRealDate;
+        window.postMessage({ source: SOURCE, type: 'dateOrder', isByRealDate }, window.location.origin);
+    }
+
+    // Set by content/storage.js, where this key is repeated. Before that, or
+    // where the page may store nothing, the choice is unknown and the site's
+    // order is the safe one.
+    function hidesTopAds() {
+        try {
+            return window.localStorage.getItem('cleanplaats:showsTopAds') === 'false';
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function isSearchByRealDate(params) {
+        if (isRealDateRefused) return false;
+        const search = new URLSearchParams(params);
+        ['limit', 'offset', 'viewOptions'].forEach(name => search.delete(name));
+        search.sort();
+        const key = search.toString();
+        if (!dateOrders.has(key)) dateOrders.set(key, hidesTopAds());
+        return dateOrders.get(key);
+    }
+
+    function askByRealDate(url) {
+        try {
+            const parsed = new URL(url, location.origin);
+            if (parsed.searchParams.get('sortBy') !== SITE_DATE_ORDER || parsed.searchParams.get('sortOrder') !== 'DECREASING') return url;
+            const isByRealDate = isSearchByRealDate(parsed.searchParams);
+            postDateOrder(isByRealDate);
+            if (!isByRealDate) return url;
+            parsed.searchParams.set('sortBy', REAL_DATE_ORDER);
+            return /^https?:/i.test(url) ? parsed.href : parsed.pathname + parsed.search;
+        } catch (error) {
+            return url;
+        }
+    }
+
+    // The same answer in the site's own words, or null when it was not by date.
+    function nameSiteDateOrder(data) {
+        const request = data?.searchRequest;
+        if (request?.sortOptions?.sortBy !== REAL_DATE_ORDER) return null;
+        const rename = part => part?.sortOptions?.sortBy === REAL_DATE_ORDER
+            ? { ...part, sortOptions: { ...part.sortOptions, sortBy: SITE_DATE_ORDER } }
+            : part;
+        return { ...data, searchRequest: { ...rename(request), ...(request.originalRequest && { originalRequest: rename(request.originalRequest) }) } };
+    }
+
     // One search response holds at most 30 ads from private sellers, whatever
     // limit asks for; only web shop ads (Admarkt, ids starting with 'a') come on
     // top. Newest first has none of those, so a page of 50 or 100 showed exactly
@@ -450,6 +522,28 @@
         post(listings);
     }
 
+    // The pages of results that came in by date, for the line in
+    // content/visits.js: which ads, in what order, of which search. Some are kept
+    // for a content script that comes late.
+    const MAX_DATE_PAGES = 5;
+    let datePages = [];
+
+    function postDatePage(data, requestUrl) {
+        const params = new URL(requestUrl, location.origin).searchParams;
+        ['limit', 'offset', 'sortBy', 'sortOrder', 'viewOptions', CHUNK_MARKER[0]].forEach(name => params.delete(name));
+        params.sort();
+        const page = {
+            search: params.toString(),
+            offset: Number(data.searchRequest?.pagination?.offset) || 0,
+            total: Number(data.totalResultCount) || 0,
+            ids: (data.listings || []).map(listing => String(listing?.itemId || '').toLowerCase()).filter(Boolean),
+            at: Date.now()
+        };
+        if (!page.ids.length) return;
+        datePages = datePages.concat(page).slice(-MAX_DATE_PAGES);
+        window.postMessage({ source: SOURCE, type: 'datePages', pages: [page] }, window.location.origin);
+    }
+
     // How many searches the page is waiting for, for the loading sign in
     // content/notifications.js.
     let pendingSearches = 0;
@@ -466,9 +560,30 @@
         if (typeof args[0] === 'string' && args[0].includes(SEARCH_PATH)) {
             args[0] = alignSearchOffset(args[0]);
         }
-        const responsePromise = originalFetch.apply(window, args);
+        const siteUrl = getRequestUrl(args[0]);
+        const dateUrl = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) ? askByRealDate(siteUrl) : siteUrl;
+        let isByRealDate = dateUrl !== siteUrl;
+        if (isByRealDate) args[0] = dateUrl;
+        let responsePromise = originalFetch.apply(window, args);
+        // The address that got the answer: the missing ads have to come from there.
+        let url = getRequestUrl(args[0]);
+        if (isByRealDate) {
+            // Should that order ever be refused, the site gets its own.
+            // Any other error says nothing about the order, and asking twice
+            // would mix the two.
+            responsePromise = responsePromise.then(async response => {
+                if (response.status !== 400) return response;
+                const own = await originalFetch.call(window, siteUrl, ...args.slice(1));
+                if (own.ok) {
+                    isByRealDate = false;
+                    isRealDateRefused = true;
+                    url = siteUrl;
+                    postDateOrder(false);
+                }
+                return own;
+            });
+        }
 
-        const url = getRequestUrl(args[0]);
         const isFeed = url.includes(FEED_PATH);
         const isSearch = !isFeed && url.includes(SEARCH_PATH);
         if (!isFeed && !isSearch) {
@@ -484,23 +599,28 @@
             // Stops what nobody waits for any more: the page has its answer, or left.
             const chunkRequests = new AbortController();
             signal?.addEventListener('abort', () => chunkRequests.abort(), { once: true });
+            const askedUrl = url;
             const ahead = fetchChunksAhead(url, chunkRequests.signal);
             return responsePromise.then(async response => {
                 let result = response;
                 try {
                     if (response.ok && response.status !== 204) {
                         const data = await response.clone().json();
-                        const filled = signal?.aborted ? null : await fillShortPage(url, data, chunkRequests.signal, ahead);
+                        const filled = signal?.aborted ? null : await fillShortPage(url, data, chunkRequests.signal, url === askedUrl ? ahead : new Map());
                         lastSearch = {
                             key: getSearchKey(url),
                             limit: Number(data?.searchRequest?.pagination?.limit) || 0,
                             total: Number(data?.totalResultCount) || 0,
                             wasShort: Boolean(filled)
                         };
+                        const byDate = isByRealDate ? nameSiteDateOrder(filled || data) : null;
                         // Of a search the site has left, nobody needs the ads.
-                        if (!signal?.aborted) postSearchData(filled || data, order);
-                        if (filled) {
-                            result = new Response(JSON.stringify(filled), {
+                        if (!signal?.aborted) {
+                            postSearchData(filled || data, order);
+                            if (byDate) postDatePage(byDate, url);
+                        }
+                        if (byDate || filled) {
+                            result = new Response(JSON.stringify(byDate || filled), {
                                 status: response.status,
                                 statusText: response.statusText,
                                 headers: { 'Content-Type': 'application/json' }
@@ -539,6 +659,8 @@
         if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== 'replay') return;
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
+        if (isLastByRealDate !== null) postDateOrder(isLastByRealDate);
+        if (datePages.length) window.postMessage({ source: SOURCE, type: 'datePages', pages: datePages }, window.location.origin);
         if (pendingSearches) countPendingSearches(0);
     });
 })();

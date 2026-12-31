@@ -3,6 +3,8 @@
  */
 
 var CLEANPLAATS_HIDES_LISTINGS_STORAGE_KEY = 'cleanplaats:hidesListings';
+var CLEANPLAATS_SHOWS_TOP_ADS_STORAGE_KEY = 'cleanplaats:showsTopAds';
+var CLEANPLAATS_VISITS_STORAGE_KEY = 'cleanplaatsSearchVisits';
 
 function normalizeViewedListings(viewedListings) {
     if (!viewedListings || typeof viewedListings !== 'object') {
@@ -173,6 +175,7 @@ function applySettingsFromOtherTab(serializedSettings) {
 
     persistSortPreference();
     persistHidesListingsPreference();
+    persistShowsTopAdsPreference();
 
     if (typeof syncPanelControlsToSettings === 'function') {
         syncPanelControlsToSettings();
@@ -245,6 +248,10 @@ function applyStorageChanges(changes) {
     if (Object.prototype.hasOwnProperty.call(changes, CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY)) {
         applyViewedListingsFromStorage(changes[CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY].newValue);
     }
+
+    if (changes[CLEANPLAATS_VISITS_STORAGE_KEY]) {
+        applyVisitsFromStorage(changes[CLEANPLAATS_VISITS_STORAGE_KEY].newValue);
+    }
 }
 
 function loadSettings() {
@@ -287,6 +294,7 @@ function loadSettings() {
                 setListingBidsFromStorage(items[CLEANPLAATS_LISTING_BIDS_STORAGE_KEY]);
                 persistSortPreference();
                 persistHidesListingsPreference();
+                persistShowsTopAdsPreference();
                 resolve();
             } catch (error) {
                 console.error('Cleanplaats: Failed to parse settings from storage', error);
@@ -342,12 +350,23 @@ function persistHidesListingsPreference() {
     }
 }
 
+// For askByRealDate() in search-bridge.js, which runs in the page itself and
+// from before the settings can be read.
+function persistShowsTopAdsPreference() {
+    try {
+        window.localStorage.setItem(CLEANPLAATS_SHOWS_TOP_ADS_STORAGE_KEY, CLEANPLAATS.settings.removeTopAds ? 'false' : 'true');
+    } catch (error) {
+        console.warn('Cleanplaats: Failed to persist top ads preference in localStorage', error);
+    }
+}
+
 function saveSettings() {
     return new Promise((resolve, reject) => {
         try {
             persistDarkModePreference(Boolean(CLEANPLAATS.settings.darkMode));
             persistSortPreference();
             persistHidesListingsPreference();
+            persistShowsTopAdsPreference();
             browserAPI.storage.local.set({
                 cleanplaatsSettings: JSON.stringify(CLEANPLAATS.settings),
                 panelState: JSON.stringify(CLEANPLAATS.panelState),

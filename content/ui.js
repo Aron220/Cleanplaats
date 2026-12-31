@@ -376,6 +376,19 @@ function createControlPanel() {
                             ${panelText.viewedListingsClearButton}
                         </button>
                     </div>
+                    <div class="cleanplaats-option cleanplaats-option-preference cleanplaats-option-preference-block">
+                        <div class="cleanplaats-option-main">
+                            <label class="cleanplaats-switch">
+                                <input type="checkbox" id="showNewSinceVisit" ${CLEANPLAATS.settings.showNewSinceVisit ? 'checked' : ''}>
+                                <span class="cleanplaats-switch-slider"></span>
+                            </label>
+                            <label for="showNewSinceVisit" class="cleanplaats-option-label">
+                                <span class="cleanplaats-option-label-text">${panelText.newSinceVisitLabel}</span>
+                                <span class="cleanplaats-tooltip-icon" data-tooltip="${panelText.newSinceVisitTooltip}">?</span>
+                            </label>
+                        </div>
+                        <button id="cleanplaats-clear-visits" class="cleanplaats-inline-button cleanplaats-option-sub-button" type="button">${panelText.visitsClearButton}</button>
+                    </div>
                     ${runAddOns('panelOptions', panelText).join('')}
                     ${panelOptionHtml('removeFavoriteRelatedAds', panelText.favoriteRelatedAdsLabel, panelText.favoriteRelatedAdsTooltip, 'cleanplaats-option-preference')}
                     ${panelOptionHtml('sellerVerificationPanelEnabled', panelText.sellerVerificationLabel, panelText.sellerVerificationTooltip, 'cleanplaats-option-preference')}
@@ -450,7 +463,7 @@ function createControlPanel() {
 
 // Each of these is both a settings key and the id of its checkbox.
 var CLEANPLAATS_PANEL_CHECKBOX_SETTINGS = ['removeTopAds', 'removeDagtoppers', 'removePromotedListings',
-    'removeOpvalStickers', 'removeReservedListings', 'removeListingsWithBids', 'expandPanelOnPageLoad', 'showUpdatePopups', 'showViewedListingsIndicator', 'removeFavoriteRelatedAds', 'sellerAgeWarningEnabled', 'sellerVerificationPanelEnabled'];
+    'removeOpvalStickers', 'removeReservedListings', 'removeListingsWithBids', 'expandPanelOnPageLoad', 'showUpdatePopups', 'showViewedListingsIndicator', 'showNewSinceVisit', 'removeFavoriteRelatedAds', 'sellerAgeWarningEnabled', 'sellerVerificationPanelEnabled'];
 
 // The panel is rendered from the settings once, at page load. When another tab
 // changes them this brings the controls in line, so the next click here does
@@ -594,6 +607,11 @@ function setupEventListeners() {
     sellerAgeThresholdValue?.addEventListener('change', handleSellerAgeThresholdChange);
     sellerAgeThresholdUnit?.addEventListener('change', handleSellerAgeThresholdChange);
     clearViewedListingsButton?.addEventListener('click', handleClearViewedListings);
+    document.getElementById('cleanplaats-clear-visits')?.addEventListener('click', () => {
+        clearSearchVisits()
+            .then(() => showBubbleNotification(getPanelLocaleText().visitsClearedToast))
+            .catch(error => console.error('Cleanplaats: Failed to clear the visits', error));
+    });
     syncSellerAgeThresholdControlsState();
     syncViewedListingsControlsState();
 
@@ -671,6 +689,14 @@ function handleCheckboxChange(event) {
                 return;
             }
 
+            // This one also decides the order of newest first, and which ads the
+            // server sends with it, see askByRealDate() in search-bridge.js.
+            if (setting === 'removeTopAds' && isNewestFirstOnScreen()) {
+                showSettingFeedback();
+                setTimeout(reloadFromFirstPage, 1000);
+                return;
+            }
+
             resetPreviousChanges();
             performCleanup();
 
@@ -687,6 +713,13 @@ function handleCheckboxChange(event) {
                 applyDarkModeToDocument(!value);
             }
         });
+}
+
+function reloadFromFirstPage() {
+    const firstPage = buildPageUrl(1);
+    // Assigning the address the page already has loads nothing.
+    if (firstPage.startsWith(window.location.pathname)) window.location.reload();
+    else window.location.assign(firstPage);
 }
 
 // Only applies, never saves: what was just read is already stored, and saving it

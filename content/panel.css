@@ -10,6 +10,7 @@
 #cleanplaats-onboarding,
 #cleanplaats-update-popup,
 #cleanplaats-search-loading,
+#cleanplaats-visit-line,
 .cleanplaats-alerts-overlay {
     --cpp-ink: #33231f;
     --cpp-soft: #6b5349;
@@ -31,7 +32,7 @@
 }
 
 #cleanplaats-panel.cleanplaats-dark-mode,
-html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, #cleanplaats-search-loading, .cleanplaats-alerts-overlay) {
+html.cleanplaats-dark-mode :is(#cleanplaats-onboarding, #cleanplaats-update-popup, #cleanplaats-search-loading, #cleanplaats-visit-line, .cleanplaats-alerts-overlay) {
     --cpp-ink: #fdf0e4;
     --cpp-soft: #d9bfac;
     --cpp-paper: #2f2122;

@@ -314,6 +314,7 @@ function performCleanup() {
 
     updateStatsDisplay();
     updateEmptyPageBanner();
+    updateVisitLine();
     runAddOns('cleanup');
     updateFeedPause();
     nudgeFeedLoader();
@@ -1129,7 +1130,10 @@ function buildSearchApiUrl(offset, limit) {
     // "Standaard" sorting means *no* sort parameters at all — sending
     // sortBy=SORT_INDEX instead changes which listings the search returns.
     if (hashParams.sortBy && hashParams.sortOrder) {
-        params.set('sortBy', hashParams.sortBy);
+        // Newest first can be asked for by real date: askByRealDate() in
+        // search-bridge.js says whether this search was.
+        const isNewestFirst = hashParams.sortBy === 'SORT_INDEX' && hashParams.sortOrder === 'DECREASING';
+        params.set('sortBy', isNewestFirst && CLEANPLAATS.runtime.isByRealDate ? 'START_DATE' : hashParams.sortBy);
         params.set('sortOrder', hashParams.sortOrder);
     }
 
