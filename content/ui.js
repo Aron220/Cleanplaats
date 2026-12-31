@@ -153,64 +153,6 @@ function refreshAlertsPanel() {
     refreshAlertsAccountLine();
 }
 
-function shouldShowDonationNudge() {
-    const s = CLEANPLAATS.settings;
-    if (s.donationNudgeClickedBmc) return false;
-    if ((s.totalActionsCount || 0) < 5) return false;
-    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-    if (s.donationNudgeDismissedAt && (Date.now() - s.donationNudgeDismissedAt) < thirtyDays) return false;
-    return true;
-}
-
-function getDonationSectionHtml(panelText) {
-    if (shouldShowDonationNudge()) {
-        const count = CLEANPLAATS.settings.totalActionsCount || 0;
-        return `<div class="cleanplaats-donation-nudge" id="cleanplaats-donation-nudge">
-            <p class="cleanplaats-donation-nudge-text">${panelText.donationNudgeText(count)}</p>
-            <a
-                href="https://buymeacoffee.com/cleanplaats"
-                class="cleanplaats-bmc-button cleanplaats-donation-nudge-bmc"
-                id="cleanplaats-donation-bmc-link"
-                target="_blank"
-                rel="noopener"
-                title="${panelText.supportTitle}"
-            >${alertIcon('cup', 18)}<span class="cleanplaats-bmc-text">${panelText.supportButton}</span></a>
-            <button class="cleanplaats-donation-nudge-dismiss" id="cleanplaats-donation-dismiss">${panelText.donationNudgeDismiss}</button>
-        </div>`;
-    }
-    return panelSupportHtml(panelText);
-}
-
-function wireDonationNudgeEvents() {
-    const bmcLink = document.getElementById('cleanplaats-donation-bmc-link');
-    if (bmcLink) {
-        bmcLink.addEventListener('click', () => {
-            CLEANPLAATS.settings.donationNudgeClickedBmc = true;
-            saveSettings();
-        });
-    }
-    const dismissBtn = document.getElementById('cleanplaats-donation-dismiss');
-    if (dismissBtn) {
-        dismissBtn.addEventListener('click', () => {
-            CLEANPLAATS.settings.donationNudgeDismissedAt = Date.now();
-            saveSettings().then(() => refreshDonationNudge());
-        });
-    }
-}
-
-function refreshDonationNudge() {
-    const panel = document.getElementById('cleanplaats-panel');
-    if (!panel) return;
-    const panelText = getPanelLocaleText();
-    const existing = panel.querySelector('#cleanplaats-donation-nudge, .cleanplaats-bmc-button:not(.cleanplaats-donation-nudge-bmc)');
-    if (!existing) return;
-    const newHtml = DOMPurify.sanitize(getDonationSectionHtml(panelText));
-    const container = document.createElement('div');
-    container.innerHTML = newHtml;
-    existing.replaceWith(...container.childNodes);
-    wireDonationNudgeEvents();
-}
-
 function applyInitialPanelStateForPageLoad() {
     if (CLEANPLAATS.featureFlags.firstRun) {
         CLEANPLAATS.panelState.isCollapsed = false;
@@ -337,7 +279,7 @@ function createControlPanel() {
                     <button id="cleanplaats-manage-categories" class="cleanplaats-button cleanplaats-blacklist-manage-btn" type="button"><span class="cleanplaats-row-icon">${alertIcon('grid', 17)}</span><span class="cleanplaats-row-label">${panelText.manageCategories}</span></button>
                 </div>
                 ${isAlertsSiteSupported() ? '<p class="cleanplaats-alerts-account" id="cleanplaats-alerts-account"></p>' : ''}
-                ${getDonationSectionHtml(panelText)}
+                ${panelSupportHtml(panelText)}
             ${panelContactHtml(panelText)}
             </div>
             <div class="cleanplaats-panel-view" id="cleanplaats-view-preferences">
@@ -455,7 +397,8 @@ function createControlPanel() {
 
     wireAlertsPromo(panel);
     wireAlertsWatch(panel);
-    wireDonationNudgeEvents();
+    wireShare(panel);
+    wireReviewInvite(panel);
 
     setupGlobalTooltip();
     setActivePanelView(getStoredPanelView(), { persist: false, animated: false });
@@ -491,8 +434,6 @@ function syncPanelControlsToSettings() {
     if (thresholdUnit) thresholdUnit.value = settings.sellerAgeWarningThresholdUnit;
 
     syncSellerAgeThresholdControlsState();
-
-    if (typeof refreshDonationNudge === 'function') refreshDonationNudge();
 }
 
 function syncViewedListingsControlsState() {

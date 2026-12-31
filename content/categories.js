@@ -142,13 +142,11 @@ function addBlockedCategories(entries) {
 
     const panelText = getPanelLocaleText();
     CLEANPLAATS.settings.blockedCategories = [...(CLEANPLAATS.settings.blockedCategories || []), ...added];
-    incrementActionCount();
     saveSettings().then(() => {
         renderCategoriesModal();
         performCleanup();
         showBubbleNotification(getCategoryBatchToast(added, panelText.categoryToastHidden, panelText.categoryToastHiddenMany),
             () => removeBlockedCategories(added.map(entry => entry.id)));
-        refreshDonationNudge();
     });
 }
 

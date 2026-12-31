@@ -26,6 +26,7 @@ var ALERTS_ICONS = {
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     eyeOff: '<path d="m3 3 18 18"/><path d="M10.6 5.1A10 10 0 0 1 22 12a12 12 0 0 1-2.2 3.2M6.3 6.3A12 12 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 4.7-1.2"/>',
     cup: '<path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v2.5M13 3v2.5"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/>',
     star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z"/>',
     arrowLeft: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
@@ -190,6 +191,20 @@ function getReviewCTAConfig() {
     };
 }
 
+// A panel without these texts has no Delen.
+function shareHtml(panelText) {
+    if (!panelText.shareLabel) return '';
+    return `<button type="button" class="cleanplaats-contact cleanplaats-contact-compact" id="cleanplaats-share-toggle" aria-expanded="false" aria-controls="cleanplaats-share">
+            <span class="cleanplaats-contact-icon" aria-hidden="true">${alertIcon('share', 17)}</span>
+            <span class="cleanplaats-contact-title">${panelText.shareLabel}</span>
+        </button>
+        <div class="cleanplaats-share" id="cleanplaats-share" hidden>
+            <p class="cleanplaats-ask-title">${panelText.shareTitle}</p>
+            <p>${panelText.shareText}</p>
+            <button type="button" class="cleanplaats-ask-button" id="cleanplaats-share-copy">${alertIcon('copy', 17)}<span aria-live="polite">${panelText.shareCopy}</span></button>
+        </div>`;
+}
+
 function panelContactHtml(panelText) {
     const reviewCTA = getReviewCTAConfig();
     return `<div class="cleanplaats-contact-grid">
@@ -235,6 +250,7 @@ function panelContactHtml(panelText) {
             <span class="cleanplaats-contact-icon" aria-hidden="true">${alertIcon('star', 17)}</span>
             <span class="cleanplaats-contact-title">${panelText.reviewLabel}</span>
         </a>
+        ${shareHtml(panelText)}
     </div>`;
 }
 
@@ -477,6 +493,8 @@ function setPanelCollapsed(targetCollapsed, options = {}) {
     }
 
     if (persist) saveSettings();
+    // Only when someone opens it by hand, not when a window folds it away and back.
+    if (persist && !targetCollapsed) panel.dispatchEvent(new CustomEvent('cleanplaats-panel-opened'));
 }
 
 function finishFoldingWhenStill(panel, targetCollapsed) {
