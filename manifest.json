@@ -63,6 +63,7 @@
           "content/shared.js",
           "content/add-ons.js",
           "content/panel-box.js",
+          "content/share-and-review.js",
           "content/theme.js",
           "content/storage.js",
           "content/notifications.js",

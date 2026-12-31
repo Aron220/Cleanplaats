@@ -140,6 +140,7 @@ package.py          Bouwt de zip voor de winkels
 | `content/theme.js` | Donkere modus en het synchroniseren ervan |
 | `content/notifications.js` | Welkomstvenster, updatemeldingen en toasts |
 | `content/ui.js` | Het Cleanplaats-paneel |
+| `content/share-and-review.js` | "Delen" in het paneel, en de vraag om een review die één keer komt |
 | `background/url-rules.js` | Resultaten per pagina, sortering en het blokkeren van advertentie-URL's |
 
 ## Rechten
