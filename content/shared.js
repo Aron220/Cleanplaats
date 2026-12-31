@@ -1406,6 +1406,7 @@ var CLEANPLAATS_UPDATE_NOTES_NL = {
         intro: 'Verbeterd in deze versie:',
         highlights: [
             'Met de terugknop van je browser kom je weer gewoon terug op de vorige pagina.',
+            'Verkopers die je hebt verborgen, blijven nu ook weg uit In je buurt als ze veel advertenties hebben.',
             'Bladeren met 50 of 100 resultaten per pagina gaat sneller.',
             'De tellers in het paneel kloppen weer met wat er op de pagina is verborgen.',
             'De lijsten met wat je hebt verborgen passen nu ook op een klein scherm.'
@@ -1642,6 +1643,7 @@ var CLEANPLAATS_UPDATE_NOTES_FR = {
         intro: 'Améliorations de cette version :',
         highlights: [
             'Le bouton Retour de votre navigateur vous ramène de nouveau à la page précédente.',
+            'Les vendeurs masqués qui ont beaucoup d’annonces n’apparaissent plus dans « Près de chez vous ».',
             'Parcourir les pages avec 50 ou 100 résultats est plus rapide.',
             'Les compteurs du panneau correspondent de nouveau à ce qui est masqué sur la page.',
             'Les listes de ce que vous avez masqué tiennent maintenant aussi sur un petit écran.'

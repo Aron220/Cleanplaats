@@ -178,6 +178,10 @@ function setSellerAdsFromStorage(stored) {
             }
         });
 
+        // Saved by a version whose full check took in less than this one, up to
+        // 3.2.0 only 30 ads: do them all again now, not hours from now.
+        if (stored.pageSize !== CLEANPLAATS_SELLER_ADS_PAGE_SIZE) sellerAds.fullAt = {};
+
         // The deeper pages are asked for in a loop that counts on these.
         Object.entries(sellerAds.chains).forEach(([sellerId, chain]) => {
             if (!Array.isArray(chain?.head) || !Array.isArray(chain?.edge) || !Number.isFinite(chain?.next)) {
@@ -240,7 +244,10 @@ function flushSellerAds() {
     runtime.sellerAdsSaveTimer = 0;
 
     const { ads, picked, quickAt, fullAt, sizes, chains, resolved } = runtime.sellerAds;
-    const data = { ads, picked, quickAt, fullAt, sizes, chains, resolved: [...resolved] };
+    const data = {
+        ads, picked, quickAt, fullAt, sizes, chains, resolved: [...resolved],
+        pageSize: CLEANPLAATS_SELLER_ADS_PAGE_SIZE
+    };
 
     return sendSellerAdsMessage({ action: 'sellerAds:save', data, token: runtime.sellerAdsLeaseToken })
         .then(({ version }) => {
