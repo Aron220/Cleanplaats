@@ -19,7 +19,7 @@ function load(files, globals = {}) {
     return context;
 }
 
-const visits = globals => load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/visits.js'], globals);
+const visits = globals => load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/storage.js', 'content/visits.js'], globals);
 const plain = value => JSON.parse(JSON.stringify(value));
 const range = (from, count) => Array.from({ length: count }, (_, i) => 'm' + (from - i));
 const page = (ids, at, offset = 0, total = 5000) => ({ search: 'query=lego', ids, at, offset, total });
@@ -189,4 +189,100 @@ test('old visits go, and the rest stays within its limit', async () => {
     await content.writeVisits({ ...all, old: { active: Date.now() - 61 * DAY } });
     assert.equal(Object.keys(stored).length, 300);
     assert.ok(stored.s0 && !stored.old && !stored.s399);
+});
+
+for (const limit of [50, 100]) test(`with that order refused, a page of ${limit} is still full, and so is the next`, async () => {
+    const asked = [];
+    const posted = [];
+    const all = range(1000, 243);
+    const location = new URL('https://www.marktplaats.nl/q/lego/');
+    const listeners = [];
+    const window = {
+        location, addEventListener: (type, listener) => type === 'message' && listeners.push(listener),
+        postMessage: message => posted.push(message),
+        fetch: async url => {
+            asked.push(String(url));
+            const params = new URL(url, location).searchParams;
+            if (params.get('sortBy') === 'START_DATE') return new Response('', { status: 400 });
+            const [size, offset] = [Number(params.get('limit')), Number(params.get('offset'))];
+            // Never more than 30 private ads per answer.
+            return Response.json({
+                listings: all.slice(offset, offset + Math.min(size, 30)).map(itemId => ({ itemId })), totalResultCount: all.length,
+                searchRequest: { sortOptions: { sortBy: 'SORT_INDEX' }, pagination: { limit: size, offset } }
+            });
+        }
+    };
+    load(['content/search-bridge.js'], { window, location });
+
+    const got = [];
+    for (let offset = 0; offset < all.length; offset += limit) {
+        const response = await window.fetch(`/lrp/api/search?limit=${limit}&offset=${offset}&query=lego&sortBy=SORT_INDEX&sortOrder=DECREASING`);
+        got.push(...(await response.json()).listings.map(({ itemId }) => itemId));
+    }
+    assert.deepEqual(got, all);
+    assert.equal(asked.filter(url => url.includes('START_DATE')).length, 1);
+
+    // The scan for a page with something left asks for the same order, also when
+    // the content script came late.
+    assert.equal(posted.filter(({ type }) => type === 'realDateRefused').length, 1);
+    listeners[0]({ source: window, data: { source: 'cleanplaats-search-bridge', type: 'replay' } });
+    assert.equal(posted.filter(({ type }) => type === 'realDateRefused').length, 2);
+});
+
+test('the scan for visible ads asks for the order the page is in', () => {
+    const location = new URL('https://www.marktplaats.nl/q/lego/#sortBy:SORT_INDEX|sortOrder:DECREASING');
+    const content = visits({ location });
+    content.getNextDataQuery = () => ({ searchQuery: 'lego' });
+    assert.match(content.buildSearchApiUrl(0, 30), /sortBy=START_DATE/);
+    content.CLEANPLAATS.runtime.isRealDateRefused = true;
+    assert.match(content.buildSearchApiUrl(0, 30), /sortBy=SORT_INDEX/);
+});
+
+// Storage that answers when told to.
+function slowStorage(stored) {
+    const state = { stored, writes: 0, waiting: [] };
+    state.chrome = { runtime: {}, storage: { local: {
+        get: (key, done) => {
+            const items = structuredClone({ cleanplaatsSearchVisits: state.stored });
+            state.waiting.push(() => done(items));
+        },
+        set: (items, done) => { state.writes += 1; state.stored = items.cleanplaatsSearchVisits; done(); }
+    } } };
+    state.answer = async () => { await new Promise(resolve => setTimeout(resolve)); state.waiting.splice(0).forEach(go => go()); };
+    return state;
+}
+
+test('damaged and old visits are left out, and a failing line stops nothing', () => {
+    const content = visits();
+    const now = Date.now();
+    const good = { at: now, active: now, top: 5, seen: [0, 1], whole: false, before: null };
+    const { seen, ...damaged } = good;
+    const usable = content.getUsableVisits({ good: { ...good, before: damaged }, damaged, old: { ...good, active: now - 61 * DAY }, none: null }, now);
+    assert.deepEqual(plain(usable), { good });
+    assert.deepEqual(plain(content.getUsableVisits('x')), {});
+
+    const { console } = content;
+    content.console = { error() {} };
+    content.isPageHydrated = () => { throw new Error('damaged'); };
+    assert.doesNotThrow(() => content.updateVisitLine());
+    content.console = console;
+});
+
+test('switched off or wiped elsewhere while reading, nothing is written back', async () => {
+    const now = Date.now();
+    for (const change of [
+        content => { content.CLEANPLAATS.settings.showNewSinceVisit = false; },
+        content => content.applyVisitsFromStorage({})
+    ]) {
+        const storage = slowStorage({ other: { at: now, active: now, top: 5, seen: [0], before: null } });
+        const content = visits({ chrome: storage.chrome });
+        content.scheduleCleanup = () => {};
+        content.updateVisitLine = () => {};
+        const done = content.rememberDatePages([page(range(1000, 30), now)]);
+        await new Promise(resolve => setTimeout(resolve));
+        change(content);
+        await storage.answer();
+        await done;
+        assert.equal(storage.writes, 0);
+    }
 });

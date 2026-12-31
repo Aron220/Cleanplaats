@@ -4,6 +4,7 @@
 
 var CLEANPLAATS_HIDES_LISTINGS_STORAGE_KEY = 'cleanplaats:hidesListings';
 var CLEANPLAATS_SHOWS_TOP_ADS_STORAGE_KEY = 'cleanplaats:showsTopAds';
+var CLEANPLAATS_VISITS_STORAGE_KEY = 'cleanplaatsSearchVisits';
 
 function normalizeViewedListings(viewedListings) {
     if (!viewedListings || typeof viewedListings !== 'object') {
@@ -246,6 +247,10 @@ function applyStorageChanges(changes) {
 
     if (Object.prototype.hasOwnProperty.call(changes, CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY)) {
         applyViewedListingsFromStorage(changes[CLEANPLAATS_VIEWED_LISTINGS_STORAGE_KEY].newValue);
+    }
+
+    if (changes[CLEANPLAATS_VISITS_STORAGE_KEY]) {
+        applyVisitsFromStorage(changes[CLEANPLAATS_VISITS_STORAGE_KEY].newValue);
     }
 }
 

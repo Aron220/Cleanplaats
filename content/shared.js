@@ -533,6 +533,10 @@ function listenForPageSearchResults() {
             updateSearchLoadingSign(data.pending > 0);
             return;
         }
+        if (data.type === 'realDateRefused') {
+            CLEANPLAATS.runtime.isRealDateRefused = true;
+            return;
+        }
         if (data.type === 'datePages') {
             rememberDatePages(data.pages);
             return;

@@ -13,7 +13,6 @@
  * cannot know that.
  */
 
-var CLEANPLAATS_VISITS_STORAGE_KEY = 'cleanplaatsSearchVisits';
 var CLEANPLAATS_VISIT_LINE_ID = 'cleanplaats-visit-line';
 // Away from a search for this long, and the next time is another visit. Before
 // that, reloading or going back leaves the line where it was.
@@ -29,6 +28,9 @@ var cleanplaatsVisits = {
     marks: new Map(),
     // Reading and writing one after the other.
     queue: Promise.resolve(),
+    // How often the visits were wiped, in this tab or another: what was read
+    // before that must not be written back.
+    wipes: 0,
     hiddenAt: 0,
     // Back in a tab that was left alone for long: the next results are another
     // visit, however short ago that was.
@@ -109,11 +111,24 @@ function isRememberingVisits() {
     return CLEANPLAATS.settings.showNewSinceVisit && !browserAPI.extension?.inIncognitoContext;
 }
 
+function isVisitRecord(record) {
+    return Number.isFinite(record?.at) && Number.isFinite(record.top)
+        && Array.isArray(record.seen) && record.seen.length > 0 && record.seen.every(Number.isFinite);
+}
+
+/** What was stored, without the old ones and whatever is damaged. */
+function getUsableVisits(stored, now = Date.now()) {
+    const usable = Object.entries(stored && typeof stored === 'object' ? stored : {})
+        .filter(([, entry]) => isVisitRecord(entry) && now - entry.active < CLEANPLAATS_VISIT_KEEP_MS)
+        .map(([key, entry]) => [key, { ...entry, before: isVisitRecord(entry.before) ? entry.before : null }]);
+    return Object.fromEntries(usable);
+}
+
 function readVisits() {
     return new Promise((resolve, reject) => {
         browserAPI.storage.local.get(CLEANPLAATS_VISITS_STORAGE_KEY, items => {
             if (browserAPI.runtime.lastError) reject(browserAPI.runtime.lastError);
-            else resolve(items[CLEANPLAATS_VISITS_STORAGE_KEY] || {});
+            else resolve(getUsableVisits(items[CLEANPLAATS_VISITS_STORAGE_KEY]));
         });
     });
 }
@@ -141,9 +156,18 @@ function queueVisitWork(work) {
 function clearSearchVisits() {
     return queueVisitWork(async () => {
         await writeVisits({});
-        cleanplaatsVisits.marks.clear();
-        updateVisitLine();
+        forgetVisits();
     });
+}
+
+function forgetVisits() {
+    cleanplaatsVisits.wipes += 1;
+    cleanplaatsVisits.marks.clear();
+    updateVisitLine();
+}
+
+function applyVisitsFromStorage(visits) {
+    if (!Object.keys(visits || {}).length) forgetVisits();
 }
 
 /* ===== When something is a visit ===== */
@@ -171,7 +195,10 @@ async function rememberDatePages(pages) {
 
     await whenTabIsSeen();
     await queueVisitWork(async () => {
+        const { wipes } = cleanplaatsVisits;
         const visits = await readVisits();
+        // Switched off, or wiped, in the meantime.
+        if (!isRememberingVisits() || wipes !== cleanplaatsVisits.wipes) return;
         let changed = false;
         fresh.forEach(page => {
             const key = getVisitKey(page.search);
@@ -198,7 +225,9 @@ document.addEventListener('visibilitychange', () => {
     const page = getDatePageOnScreen();
     if (!page || cleanplaatsVisits.wasAway || !isRememberingVisits()) return;
     queueVisitWork(async () => {
+        const { wipes } = cleanplaatsVisits;
         const visits = await readVisits();
+        if (!isRememberingVisits() || wipes !== cleanplaatsVisits.wipes) return;
         const entry = visits[getVisitKey(page.search)];
         // Another visit has not started here, so there is none to prolong.
         if (!entry || !cleanplaatsVisits.marks.has(page.search)) return;
@@ -282,7 +311,17 @@ function findVisitLinePlace() {
     };
 }
 
+// The line is an extra: whatever goes wrong with it, the rest of the clean-up
+// goes on.
 function updateVisitLine() {
+    try {
+        drawVisitLine();
+    } catch (error) {
+        console.error('Cleanplaats: Failed to show what is new', error);
+    }
+}
+
+function drawVisitLine() {
     if (!isPageHydrated()) return;
 
     const place = findVisitLinePlace();

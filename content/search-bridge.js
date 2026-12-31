@@ -285,6 +285,14 @@
     const SITE_DATE_ORDER = 'SORT_INDEX';
     const REAL_DATE_ORDER = 'START_DATE';
 
+    // Once refused, the rest of this page's searches keep to the site's order:
+    // pages in two orders repeat some ads and leave others out.
+    let isRealDateRefused = false;
+
+    function postRealDateRefused() {
+        window.postMessage({ source: SOURCE, type: 'realDateRefused' }, window.location.origin);
+    }
+
     // The key is repeated from content/storage.js, which sets it.
     function showsTopAds() {
         try {
@@ -295,7 +303,7 @@
     }
 
     function askByRealDate(url) {
-        if (showsTopAds()) return url;
+        if (isRealDateRefused || showsTopAds()) return url;
         try {
             const parsed = new URL(url, location.origin);
             if (parsed.searchParams.get('sortBy') !== SITE_DATE_ORDER || parsed.searchParams.get('sortOrder') !== 'DECREASING') return url;
@@ -534,19 +542,28 @@
             args[0] = alignSearchOffset(args[0]);
         }
         const siteUrl = getRequestUrl(args[0]);
-        const isByRealDate = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) && askByRealDate(siteUrl) !== siteUrl;
+        let isByRealDate = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) && askByRealDate(siteUrl) !== siteUrl;
         if (isByRealDate) args[0] = askByRealDate(siteUrl);
         let responsePromise = originalFetch.apply(window, args);
+        // The address that got the answer: the missing ads have to come from there.
+        let url = getRequestUrl(args[0]);
         if (isByRealDate) {
             // Should that order ever be refused, the site gets its own.
             // Any other error says nothing about the order, and asking twice
             // would mix the two.
-            responsePromise = responsePromise.then(response => response.status === 400
-                ? originalFetch.call(window, siteUrl, ...args.slice(1))
-                : response);
+            responsePromise = responsePromise.then(async response => {
+                if (response.status !== 400) return response;
+                const own = await originalFetch.call(window, siteUrl, ...args.slice(1));
+                if (own.ok) {
+                    isByRealDate = false;
+                    isRealDateRefused = true;
+                    url = siteUrl;
+                    postRealDateRefused();
+                }
+                return own;
+            });
         }
 
-        const url = getRequestUrl(args[0]);
         const isFeed = url.includes(FEED_PATH);
         const isSearch = !isFeed && url.includes(SEARCH_PATH);
         if (!isFeed && !isSearch) {
@@ -562,13 +579,14 @@
             // Stops what nobody waits for any more: the page has its answer, or left.
             const chunkRequests = new AbortController();
             signal?.addEventListener('abort', () => chunkRequests.abort(), { once: true });
+            const askedUrl = url;
             const ahead = fetchChunksAhead(url, chunkRequests.signal);
             return responsePromise.then(async response => {
                 let result = response;
                 try {
                     if (response.ok && response.status !== 204) {
                         const data = await response.clone().json();
-                        const filled = signal?.aborted ? null : await fillShortPage(url, data, chunkRequests.signal, ahead);
+                        const filled = signal?.aborted ? null : await fillShortPage(url, data, chunkRequests.signal, url === askedUrl ? ahead : new Map());
                         lastSearch = {
                             key: getSearchKey(url),
                             limit: Number(data?.searchRequest?.pagination?.limit) || 0,
@@ -621,6 +639,7 @@
         if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== 'replay') return;
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
+        if (isRealDateRefused) postRealDateRefused();
         if (datePages.length) window.postMessage({ source: SOURCE, type: 'datePages', pages: datePages }, window.location.origin);
         if (pendingSearches) countPendingSearches(0);
     });
