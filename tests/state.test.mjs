@@ -92,6 +92,22 @@ test('a page of which one request fails changes nothing', async () => {
     assert.equal(search.known('5'), 100);
 });
 
+test('the ads saved by 3.2.0 are looked up again at once, and only once', () => {
+    const { content } = sellerSearch({ 5: 100 }, 100);
+    const saved = { ads: { m500000: ['5', 'Shop'] }, fullAt: { 5: Date.now() } };
+    content.CLEANPLAATS.settings.blacklistedSellers = [{ id: '5', name: 'Shop' }];
+    content.setSellerAdsFromStorage(saved);
+    assert.deepEqual(plain(content.getSellersDueForFullCheck(Date.now())), ['5']);
+    assert.deepEqual(plain(content.CLEANPLAATS.runtime.sellerAds.ads), saved.ads);
+
+    let data;
+    content.sendSellerAdsMessage = async message => { data = plain(message.data); return { version: 2 }; };
+    content.CLEANPLAATS.runtime.sellerAds.fullAt = { 5: Date.now() };
+    content.flushSellerAds();
+    content.setSellerAdsFromStorage(data);
+    assert.deepEqual(plain(content.getSellersDueForFullCheck(Date.now())), []);
+});
+
 test('a part that comes back empty forgets no ads', async () => {
     const search = sellerSearch({ 5: 120 }, 100);
     await search.content.fetchSellerAds(['5'], true);
