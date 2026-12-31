@@ -285,28 +285,47 @@
     const SITE_DATE_ORDER = 'SORT_INDEX';
     const REAL_DATE_ORDER = 'START_DATE';
 
-    // Once refused, the rest of this page's searches keep to the site's order:
-    // pages in two orders repeat some ads and leave others out.
+    // Pages in two orders repeat some ads and leave others out, so a search keeps
+    // the order it began with until the page is loaded again, whatever is switched
+    // in the meantime. Once refused, every search here keeps to the site's order.
+    const dateOrders = new Map();
     let isRealDateRefused = false;
+    let isLastByRealDate = null;
 
-    function postRealDateRefused() {
-        window.postMessage({ source: SOURCE, type: 'realDateRefused' }, window.location.origin);
+    // For the scan in content/cleanup.js, which has to ask for the same order.
+    function postDateOrder(isByRealDate) {
+        isLastByRealDate = isByRealDate;
+        window.postMessage({ source: SOURCE, type: 'dateOrder', isByRealDate }, window.location.origin);
     }
 
-    // The key is repeated from content/storage.js, which sets it.
-    function showsTopAds() {
+    // Set by content/storage.js, where this key is repeated. Before that, or
+    // where the page may store nothing, the choice is unknown and the site's
+    // order is the safe one.
+    function hidesTopAds() {
         try {
-            return window.localStorage.getItem('cleanplaats:showsTopAds') === 'true';
+            return window.localStorage.getItem('cleanplaats:showsTopAds') === 'false';
         } catch (error) {
             return false;
         }
     }
 
+    function isSearchByRealDate(params) {
+        if (isRealDateRefused) return false;
+        const search = new URLSearchParams(params);
+        ['limit', 'offset', 'viewOptions'].forEach(name => search.delete(name));
+        search.sort();
+        const key = search.toString();
+        if (!dateOrders.has(key)) dateOrders.set(key, hidesTopAds());
+        return dateOrders.get(key);
+    }
+
     function askByRealDate(url) {
-        if (isRealDateRefused || showsTopAds()) return url;
         try {
             const parsed = new URL(url, location.origin);
             if (parsed.searchParams.get('sortBy') !== SITE_DATE_ORDER || parsed.searchParams.get('sortOrder') !== 'DECREASING') return url;
+            const isByRealDate = isSearchByRealDate(parsed.searchParams);
+            postDateOrder(isByRealDate);
+            if (!isByRealDate) return url;
             parsed.searchParams.set('sortBy', REAL_DATE_ORDER);
             return /^https?:/i.test(url) ? parsed.href : parsed.pathname + parsed.search;
         } catch (error) {
@@ -542,8 +561,9 @@
             args[0] = alignSearchOffset(args[0]);
         }
         const siteUrl = getRequestUrl(args[0]);
-        let isByRealDate = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) && askByRealDate(siteUrl) !== siteUrl;
-        if (isByRealDate) args[0] = askByRealDate(siteUrl);
+        const dateUrl = typeof args[0] === 'string' && siteUrl.includes(SEARCH_PATH) ? askByRealDate(siteUrl) : siteUrl;
+        let isByRealDate = dateUrl !== siteUrl;
+        if (isByRealDate) args[0] = dateUrl;
         let responsePromise = originalFetch.apply(window, args);
         // The address that got the answer: the missing ads have to come from there.
         let url = getRequestUrl(args[0]);
@@ -558,7 +578,7 @@
                     isByRealDate = false;
                     isRealDateRefused = true;
                     url = siteUrl;
-                    postRealDateRefused();
+                    postDateOrder(false);
                 }
                 return own;
             });
@@ -639,7 +659,7 @@
         if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== 'replay') return;
         if (buffered.length) post(buffered);
         if (lastCategories) postCategories(lastCategories);
-        if (isRealDateRefused) postRealDateRefused();
+        if (isLastByRealDate !== null) postDateOrder(isLastByRealDate);
         if (datePages.length) window.postMessage({ source: SOURCE, type: 'datePages', pages: datePages }, window.location.origin);
         if (pendingSearches) countPendingSearches(0);
     });

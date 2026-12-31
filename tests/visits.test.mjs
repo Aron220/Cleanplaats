@@ -19,6 +19,8 @@ function load(files, globals = {}) {
     return context;
 }
 
+// Where content/storage.js left that Topadvertenties are hidden.
+const hidesTopAds = { getItem: () => 'false', setItem() {} };
 const visits = globals => load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/storage.js', 'content/visits.js'], globals);
 const plain = value => JSON.parse(JSON.stringify(value));
 const range = (from, count) => Array.from({ length: count }, (_, i) => 'm' + (from - i));
@@ -29,7 +31,7 @@ test('newest first is asked for by real date, and the site hears its own word fo
     const posted = [];
     const location = new URL('https://www.marktplaats.nl/q/lego/');
     const window = {
-        location, addEventListener() {}, postMessage: message => posted.push(message),
+        location, localStorage: hidesTopAds, addEventListener() {}, postMessage: message => posted.push(message),
         fetch: async url => {
             asked.push(url);
             const params = new URL(url, location).searchParams;
@@ -56,7 +58,7 @@ test('newest first is asked for by real date, and the site hears its own word fo
     assert.equal(posted.filter(({ type }) => type === 'datePages').length, 1);
 });
 
-test("whoever wants to see Topadvertenties keeps the site's own order", async () => {
+test("whoever wants to see Topadvertenties keeps the site's own order, and a search keeps the order it began with", async () => {
     const asked = [];
     const posted = [];
     const kept = {};
@@ -70,19 +72,26 @@ test("whoever wants to see Topadvertenties keeps the site's own order", async ()
         }
     };
     const context = load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/storage.js', 'content/search-bridge.js'], { window, location });
-    const search = '/lrp/api/search?limit=30&offset=0&query=lego&sortBy=SORT_INDEX&sortOrder=DECREASING';
-
-    for (const [removeTopAds, sortBy] of [[false, 'SORT_INDEX'], [true, 'START_DATE']]) {
-        context.CLEANPLAATS.settings.removeTopAds = removeTopAds;
+    const hide = value => {
+        context.CLEANPLAATS.settings.removeTopAds = value;
         context.persistShowsTopAdsPreference();
-        posted.length = 0;
-        await window.fetch(search);
-        assert.match(asked.at(-1), new RegExp('sortBy=' + sortBy));
-    }
-    context.CLEANPLAATS.settings.removeTopAds = false;
-    context.persistShowsTopAdsPreference();
-    await window.fetch(search);
-    assert.equal(posted.filter(({ type }) => type === 'datePages').length, 0);
+    };
+    const orderOf = async (query, offset = 0) => {
+        await window.fetch(`/lrp/api/search?limit=30&offset=${offset}&query=${query}&sortBy=SORT_INDEX&sortOrder=DECREASING`);
+        const sortBy = new URL(asked.at(-1), location).searchParams.get('sortBy');
+        assert.equal(posted.filter(({ type }) => type === 'dateOrder').at(-1).isByRealDate, sortBy === 'START_DATE');
+        return sortBy;
+    };
+
+    // Before the choice is known, nothing changes.
+    assert.equal(await orderOf('unknown'), 'SORT_INDEX');
+    hide(true);
+    assert.equal(await orderOf('hidden'), 'START_DATE');
+    hide(false);
+    assert.equal(await orderOf('hidden', 30), 'START_DATE');
+    assert.equal(await orderOf('shown'), 'SORT_INDEX');
+    hide(true);
+    assert.equal(await orderOf('shown', 30), 'SORT_INDEX');
 });
 
 test('when the order by real date is refused, the site gets its own', async () => {
@@ -90,7 +99,7 @@ test('when the order by real date is refused, the site gets its own', async () =
     const posted = [];
     const location = new URL('https://www.marktplaats.nl/q/lego/');
     const window = {
-        location, addEventListener() {}, postMessage: message => posted.push(message),
+        location, localStorage: hidesTopAds, addEventListener() {}, postMessage: message => posted.push(message),
         fetch: async url => {
             asked.push(url);
             if (url.includes('START_DATE')) return new Response('', { status: 400 });
@@ -198,7 +207,7 @@ for (const limit of [50, 100]) test(`with that order refused, a page of ${limit}
     const location = new URL('https://www.marktplaats.nl/q/lego/');
     const listeners = [];
     const window = {
-        location, addEventListener: (type, listener) => type === 'message' && listeners.push(listener),
+        location, localStorage: hidesTopAds, addEventListener: (type, listener) => type === 'message' && listeners.push(listener),
         postMessage: message => posted.push(message),
         fetch: async url => {
             asked.push(String(url));
@@ -224,18 +233,20 @@ for (const limit of [50, 100]) test(`with that order refused, a page of ${limit}
 
     // The scan for a page with something left asks for the same order, also when
     // the content script came late.
-    assert.equal(posted.filter(({ type }) => type === 'realDateRefused').length, 1);
+    const order = () => posted.filter(({ type }) => type === 'dateOrder').at(-1).isByRealDate;
+    assert.equal(order(), false);
+    posted.length = 0;
     listeners[0]({ source: window, data: { source: 'cleanplaats-search-bridge', type: 'replay' } });
-    assert.equal(posted.filter(({ type }) => type === 'realDateRefused').length, 2);
+    assert.equal(order(), false);
 });
 
 test('the scan for visible ads asks for the order the page is in', () => {
     const location = new URL('https://www.marktplaats.nl/q/lego/#sortBy:SORT_INDEX|sortOrder:DECREASING');
     const content = visits({ location });
     content.getNextDataQuery = () => ({ searchQuery: 'lego' });
-    assert.match(content.buildSearchApiUrl(0, 30), /sortBy=START_DATE/);
-    content.CLEANPLAATS.runtime.isRealDateRefused = true;
     assert.match(content.buildSearchApiUrl(0, 30), /sortBy=SORT_INDEX/);
+    content.CLEANPLAATS.runtime.isByRealDate = true;
+    assert.match(content.buildSearchApiUrl(0, 30), /sortBy=START_DATE/);
 });
 
 // Storage that answers when told to.
@@ -285,4 +296,38 @@ test('switched off or wiped elsewhere while reading, nothing is written back', a
         await done;
         assert.equal(storage.writes, 0);
     }
+});
+
+test('wiping also holds for a visit still in line, or in a tab nobody sees yet', async () => {
+    const now = Date.now();
+    for (const isHidden of [false, true]) {
+        const storage = slowStorage({});
+        const listeners = [];
+        const document = {
+            visibilityState: isHidden ? 'hidden' : 'visible', getElementById: () => null, querySelectorAll: () => [],
+            addEventListener: (type, listener) => listeners.push(listener), removeEventListener() {}
+        };
+        const content = visits({ chrome: storage.chrome, document });
+        content.scheduleCleanup = () => {};
+        content.updateVisitLine = () => {};
+        const done = [1000, 2000].map((from, i) => content.rememberDatePages([{ ...page(range(from, 30), now), search: 'query=' + i }]));
+        await new Promise(resolve => setTimeout(resolve));
+        content.applyVisitsFromStorage(undefined);
+        document.visibilityState = 'visible';
+        listeners.forEach(listener => listener());
+        for (let i = 0; i < 4; i++) await storage.answer();
+        await Promise.all(done);
+        assert.equal(storage.writes, 0);
+    }
+});
+
+test('switching Topadvertenties reloads newest first from page 1', () => {
+    const calls = [];
+    for (const path of ['/q/lego/p/3/', '/q/lego/']) {
+        const url = new URL(`https://www.marktplaats.nl${path}#sortBy:SORT_INDEX|sortOrder:DECREASING`);
+        const location = { hostname: url.hostname, pathname: url.pathname, search: '', hash: url.hash, href: url.href, reload: () => calls.push('reload'), assign: to => calls.push(to) };
+        const content = load(['content/shared.js', 'content/observers.js', 'content/cleanup.js', 'content/ui.js'], { location, window: { location, addEventListener() {}, postMessage() {} } });
+        content.reloadFromFirstPage();
+    }
+    assert.deepEqual(calls, ['/q/lego/#sortBy:SORT_INDEX|sortOrder:DECREASING', 'reload']);
 });

@@ -533,8 +533,8 @@ function listenForPageSearchResults() {
             updateSearchLoadingSign(data.pending > 0);
             return;
         }
-        if (data.type === 'realDateRefused') {
-            CLEANPLAATS.runtime.isRealDateRefused = true;
+        if (data.type === 'dateOrder') {
+            CLEANPLAATS.runtime.isByRealDate = data.isByRealDate === true;
             return;
         }
         if (data.type === 'datePages') {

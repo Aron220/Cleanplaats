@@ -689,6 +689,14 @@ function handleCheckboxChange(event) {
                 return;
             }
 
+            // This one also decides the order of newest first, and which ads the
+            // server sends with it, see askByRealDate() in search-bridge.js.
+            if (setting === 'removeTopAds' && isNewestFirstOnScreen()) {
+                showSettingFeedback();
+                setTimeout(reloadFromFirstPage, 1000);
+                return;
+            }
+
             resetPreviousChanges();
             performCleanup();
 
@@ -705,6 +713,13 @@ function handleCheckboxChange(event) {
                 applyDarkModeToDocument(!value);
             }
         });
+}
+
+function reloadFromFirstPage() {
+    const firstPage = buildPageUrl(1);
+    // Assigning the address the page already has loads nothing.
+    if (firstPage.startsWith(window.location.pathname)) window.location.reload();
+    else window.location.assign(firstPage);
 }
 
 // Only applies, never saves: what was just read is already stored, and saving it

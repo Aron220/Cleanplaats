@@ -193,9 +193,10 @@ async function rememberDatePages(pages) {
     cleanplaatsVisits.pages = known.concat(fresh).slice(-20);
     if (!isRememberingVisits()) return;
 
+    // From before any waiting: a wipe also holds for what is still in line.
+    const { wipes } = cleanplaatsVisits;
     await whenTabIsSeen();
     await queueVisitWork(async () => {
-        const { wipes } = cleanplaatsVisits;
         const visits = await readVisits();
         // Switched off, or wiped, in the meantime.
         if (!isRememberingVisits() || wipes !== cleanplaatsVisits.wipes) return;
@@ -224,8 +225,8 @@ document.addEventListener('visibilitychange', () => {
     cleanplaatsVisits.hiddenAt = Date.now();
     const page = getDatePageOnScreen();
     if (!page || cleanplaatsVisits.wasAway || !isRememberingVisits()) return;
+    const { wipes } = cleanplaatsVisits;
     queueVisitWork(async () => {
-        const { wipes } = cleanplaatsVisits;
         const visits = await readVisits();
         if (!isRememberingVisits() || wipes !== cleanplaatsVisits.wipes) return;
         const entry = visits[getVisitKey(page.search)];
