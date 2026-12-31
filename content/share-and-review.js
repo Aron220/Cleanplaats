@@ -42,6 +42,8 @@ function wireShare(panel) {
 var CLEANPLAATS_REVIEW_INVITE_KEY = 'cleanplaatsReviewInvite';
 var CLEANPLAATS_REVIEW_INVITE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 var CLEANPLAATS_REVIEW_INVITE_DAYS = 5;
+// Kept here as well, for when the browser refuses to save it.
+var cleanplaatsReviewInviteShown = false;
 
 function countDayOfUse(record, now) {
     const date = new Date(now);
@@ -79,6 +81,9 @@ function saveReviewInvite(record) {
 async function wireReviewInvite(panel) {
     if (!canReviewHere()) return;
     panel.addEventListener('cleanplaats-panel-opened', () => offerReview(panel));
+    browserAPI.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName === 'local') dropAnsweredInvite(panel, changes[CLEANPLAATS_REVIEW_INVITE_KEY]?.newValue);
+    });
 
     const record = await readReviewInvite();
     if (record === undefined) return;
@@ -86,16 +91,25 @@ async function wireReviewInvite(panel) {
     if (counted !== record) saveReviewInvite(counted);
 }
 
+// Shown in another tab: gone here too, unless someone is looking at it in this
+// one. Answered there: gone everywhere.
+function dropAnsweredInvite(panel, record) {
+    if (!record?.shown) return;
+    cleanplaatsReviewInviteShown = true;
+    const invite = panel.querySelector('#cleanplaats-review-invite');
+    if (invite && (record.answered || !invite.dataset.seen)) invite.replaceWith(supportButton());
+}
+
 async function offerReview(panel) {
     const open = panel.querySelector('#cleanplaats-review-invite');
     // Seen before the panel was folded: that was the one time.
     if (open?.dataset.seen) open.replaceWith(supportButton());
-    if (open) return;
+    if (open || cleanplaatsReviewInviteShown) return;
 
     // From storage, for another tab may have asked by now.
     const record = await readReviewInvite();
     const support = panel.querySelector('.cleanplaats-bmc-button');
-    if (!support || !isReviewInviteDue(record, Date.now()) || panel.querySelector('#cleanplaats-review-invite')) return;
+    if (!support || cleanplaatsReviewInviteShown || !isReviewInviteDue(record, Date.now()) || panel.querySelector('#cleanplaats-review-invite')) return;
 
     const panelText = getPanelLocaleText();
     const invite = document.createElement('div');
@@ -113,6 +127,7 @@ async function offerReview(panel) {
     const seen = () => {
         if (invite.dataset.seen) return;
         invite.dataset.seen = 'true';
+        cleanplaatsReviewInviteShown = true;
         watcher.disconnect();
         saveReviewInvite({ ...record, shown: true });
     };
@@ -125,8 +140,10 @@ async function offerReview(panel) {
     watcher.observe(invite);
 
     const close = () => {
-        seen();
         clearTimeout(seenTimer);
+        watcher.disconnect();
+        cleanplaatsReviewInviteShown = true;
+        saveReviewInvite({ ...record, shown: true, answered: true });
         invite.replaceWith(supportButton());
     };
     invite.querySelector('a').addEventListener('click', () => setTimeout(close));
